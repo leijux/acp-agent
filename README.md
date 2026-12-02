@@ -37,7 +37,7 @@
 - **`memory` 工具**（`remember` / `recall` / `search` / `link` / `show` / `forget` / `status`）：SQLite 四图知识库（temporal / entity / causal / semantic）+ 意图自适应召回 + 重要性衰减 + 自动裁剪。引擎取自 [mnemon](https://github.com/mnemon-dev/mnemon)（Apache-2.0，见 [third_party/mnemon](third_party/mnemon/README.md)），**纯 Go 无 cgo**（`modernc.org/sqlite`）。
 - 默认落地在 `%AppData%\acp-agent\memory\mnemon.db`，**不配嵌入端点就没有任何网络请求**；`ACP_AGENT_MEMORY=off` 整体关掉。
 - **自动召回**：每次新输入时宿主代查一次库（最多 5 条、整体截到 1500 字符），包成 `<memory_context>` 拼进 system prompt 末尾；同一 run 的多轮工具调用复用这一次结果。`ACP_AGENT_AUTO_RECALL=off` 只关自动注入，`memory` 工具照旧可用（见 `internal/agent` 的 `Options.AutoRecall`）。
-- 怎么用写在**内嵌技能**里（`internal/skills/builtin/memory/SKILL.md`，`//go:embed` 编进二进制）：只在命中描述时才加载，不占常驻 prompt；同名磁盘技能自动压过它。
+- 怎么用写在**内嵌技能**里（`internal/skills/builtin/memory/SKILL.md`、`builtin/acp-agent/SKILL.md`，`//go:embed` 编进二进制）：只在命中描述时才加载，不占常驻 prompt；同名磁盘技能自动压过它。后者是这个智能体自己的说明书（工具清单、权限三档、`config.json` 常用键、技能发现顺序）。
 
 ### 其它
 

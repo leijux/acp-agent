@@ -7,6 +7,22 @@ import (
 	"testing"
 )
 
+// 每个内嵌技能都得是能用的：有名字、有 description（否则 parseSkill 会丢掉它）、
+// 有正文、位置是 builtin:<dir>。新增技能忘了写 description 吋这里。
+func TestEveryBuiltinSkillIsUsable(t *testing.T) {
+	for _, s := range Builtin() {
+		if s.Name == "" || s.Description == "" {
+			t.Errorf("内嵌技能 %q 缺 name/description", s.Path)
+		}
+		if strings.TrimSpace(s.Body) == "" {
+			t.Errorf("内嵌技能 %q 正文为空", s.Name)
+		}
+		if !s.Embedded || s.Dir != "" || !strings.HasPrefix(s.Path, BuiltinPrefix) {
+			t.Errorf("内嵌技能 %q 的来源标记不对：Embedded=%v Dir=%q Path=%q", s.Name, s.Embedded, s.Dir, s.Path)
+		}
+	}
+}
+
 // 内嵌技能必须真的进了二进制：没有它，memory 这类能力的说明书就只能靠
 // system prompt 常驻，或者指望用户在 .agents/skills 里摆一份。
 func TestBuiltinEmbedsSkills(t *testing.T) {

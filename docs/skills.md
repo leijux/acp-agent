@@ -256,7 +256,12 @@ internal/skills/builtin/<name>/SKILL.md     ← 源文件（规范格式，与�
 | 开关 | `Options.NoBuiltin` / `--no-builtin-skills`；`--no-skills` 一律关（含内嵌） |
 | 工具 | `skill(name)` 直接返回内存里的正文；`skill(name, file)` 对内嵌技能报错（没有目录） |
 
-现有内嵌技能：`memory`（持久记忆工具的写入门槛、`recall` 时机、`link` 判断标准）。
+现有内嵌技能：
+
+| 技能 | 内容 |
+|---|---|
+| `memory` | 持久记忆工具的写入门槛、`recall` 时机、`link` 判断标准 |
+| `acp-agent` | 自身的工具清单与取舍、权限三档、`config.json` 位置与常用键、技能发现顺序、运行形态（问「你能做什么/怎么配置/为什么被拦」时命中） |
 新增只需在 `builtin/<name>/SKILL.md` 放一份规范格式的文件 —— `//go:embed builtin/*/SKILL.md`
 自动收录，无需改代码。
 
