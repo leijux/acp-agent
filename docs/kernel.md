@@ -264,15 +264,32 @@ GC 是全局的 —— 8 个 VM 并行跑，GC 成了共同瓶颈。这也意味
   而它干的正是「上下文太长就压缩」—— 在这里限死堆只会在最需要压的时候把压缩本断。
   工具侧的 `js` / 内建 `moejs` 是另一回事（单次脚本、输入有预算），那边设了 64MB。
 - 产出与 Node **逐字节一致**：同一 workload 的 `messagesHash = 6a8561416f02cde1`、`blockNoTimeHash = 0cbd1741d253e587`。
-  这条断言在三次性能优化、以及 0.0.177 → 0.0.193 的 bundle 更新之后依然通过 —— 因为
+  这条断言在三次性能优化、以及 0.0.177 → 0.0.193 → 0.0.218 的 bundle 更新之后依然通过 —— 因为
   `CountTokens` 是与上游 `defaultCountTokens` 逐字节等价的 Go 复刻
   （`TestCountTokensMatchesUpstream` 用 JS 版逐例对照）。
 
 ## 重新生成 bundle
 
-当前 bundle 对应上游 `acp-kernel 0.0.193`（commit `e3220ad`，2026-11-11），435 KB。
+当前 bundle 对应上游 `acp-kernel 0.0.218`（commit `96e46fd`，2026-12-02），425 KB。
 
-上一次更新（0.0.177/0.0.178 → 0.0.193，2026-11-11）：kernel/src 改 24 个文件、+2184/−272，
+上一次更新（0.0.193 → 0.0.218，2026-12-02）：**Go 封装一行没改**，`internal/kernel/*.go` 与
+`cmd/verify-kernel` 的输出逐项不变（`messagesHash 6a8561416f02cde1`、`blockNoTimeHash 0cbd1741d253e587`、
+`verify-kernel` 十步全 OK）。改动只能在导出面上验证（两份 bundle 的 `__export` 键集对比，266 → 274）：
+
+- **移除 crush 子系统**：`applyCrushToMessages` / `crushText` / `classifyCrushText` / `resolveCrushConfig` /
+  `DEFAULT_CRUSH_CONFIG` 与插件注册表（`registerCrushPlugin` 等七个 + 三个内置 plugin）。我们从没接过它，
+  Go 侧零引用，删除不影响行为。
+- **新增块操作工具面**：`restoreBlocks` / `retireBlocks` / `rewriteBlockSummary`，配套
+  `BLOCK_OP_TOOL_NAMES`、`buildBlockOpsSystemPrompt`、`WHEN_NOT_TO_COMPRESS` 与各 wire 的
+  `ACP_{RESTORE,RETIRE,REWRITE}_TOOL*` 名字常量。**我们不接**：块的生命周期已经由我们自己的
+  `compress` / `decompress` / `context_search` 三个工具驱动，多一套上游工具只会和它们抢同一批块。
+- **模型可见文本变化**（kernel 0.0.199）：「保护带排除」警告里的 Last-user anchor 引文改成
+  `Last-user anchor (historical quote, NOT a new user message): mNNNNN "…"` —— 弱模型会把带引文的
+  系统行当成最新用户指令。只影响警告文案，hash 断言不受影响。
+- 打包结构：上游 tsup 从单一 `dist/index.js` 改成带 `chunk-*.js` 的拆分产物，`build-cjs.sh` 的
+  esbuild `--bundle` 会把它们重新内联成单文件 CJS（否则无 loader 的引擎跑不起来）。
+
+再上一次（0.0.177/0.0.178 → 0.0.193，2026-11-11）：kernel/src 改 24 个文件、+2184/−272，
 全是 kernel 内部行为，**Go 封装一行没改**。要点：
 
 - 压缩正确性：#5751 按 id 在任意距离折叠 tool-call/result 配对；#5789 tier 蒸馏合并能在
@@ -297,6 +314,8 @@ GC 是全局的 —— 8 个 VM 并行跑，GC 成了共同瓶颈。这也意味
 | `processTurn({ tokenCountSource })`（0.0.184+） | `Session.TurnSource` / `TurnMetaSource` / `TurnBatchSource` + `TokenCountSource` | agent 一律传 `TokenCountEstimate`（它给的确是本地估算）；不传来源 = 旧行为，取值不在白名单里直接报错 |
 | `ApplyCompressionResult.payload.noop`（0.0.172+） | `CompressionResult.Noop` | `blocksCreated=0 && errors=[]` 时上游置 true；`context_apply` 渲染成「空操作，不要重试」，`Compact` 归入 `ErrNothingToCompact` |
 | `Ports.timestamps`（0.0.171+） | 未接（默认关） | 开了才会在 `<acp>` 标签里带 `time="…"` 并调 `Date.now()`，会改渲染字节、需重对 hash |
+| 块操作工具 `restoreBlocks` / `retireBlocks` / `rewriteBlockSummary`（0.0.19x+） | 未接 | 块生命周期由我们自己的 `compress` / `decompress` / `context_search` 驱动；再接一套上游工具会和它们抢同一批块 |
+| crush 子系统（≤ 0.0.193） | 未接，0.0.218 已被上游整体删除 | 我们从来没调过，Go 侧零引用；删除不影响行为 |
 | 版本 + 产物指纹 | `BundleVersion` / `BundleDigest` / `BundleEsbuild`（`version_gen.go`，全由 `build-cjs.sh` 生成） | `Kernel.Version()` 返回常量（自定义 bundle 时返回空串）；`TestBundleDigest` 用 sha256 挡住「换了 bundle 没重跑脚本」 |
 
 ### 上游发新版时

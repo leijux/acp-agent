@@ -57,7 +57,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 
-// dist/index.js
+// tmp/bc/billion-context-master/kernel/dist/index.js
 var index_exports = {};
 __export(index_exports, {
   ABSORB_PROMPT_MARKER: () => ABSORB_PROMPT_MARKER,
@@ -77,6 +77,21 @@ __export(index_exports, {
   ACP_MUTATING_TOOLS: () => ACP_MUTATING_TOOLS,
   ACP_READONLY_TOOLS: () => ACP_READONLY_TOOLS,
   ACP_READONLY_TOOLS_RESPONSES: () => ACP_READONLY_TOOLS_RESPONSES,
+  ACP_RESTORE_TOOL: () => ACP_RESTORE_TOOL,
+  ACP_RESTORE_TOOL_GOOGLE: () => ACP_RESTORE_TOOL_GOOGLE,
+  ACP_RESTORE_TOOL_NAME: () => ACP_RESTORE_TOOL_NAME,
+  ACP_RESTORE_TOOL_OPENAI: () => ACP_RESTORE_TOOL_OPENAI,
+  ACP_RESTORE_TOOL_RESPONSES: () => ACP_RESTORE_TOOL_RESPONSES,
+  ACP_RETIRE_TOOL: () => ACP_RETIRE_TOOL,
+  ACP_RETIRE_TOOL_GOOGLE: () => ACP_RETIRE_TOOL_GOOGLE,
+  ACP_RETIRE_TOOL_NAME: () => ACP_RETIRE_TOOL_NAME,
+  ACP_RETIRE_TOOL_OPENAI: () => ACP_RETIRE_TOOL_OPENAI,
+  ACP_RETIRE_TOOL_RESPONSES: () => ACP_RETIRE_TOOL_RESPONSES,
+  ACP_REWRITE_TOOL: () => ACP_REWRITE_TOOL,
+  ACP_REWRITE_TOOL_GOOGLE: () => ACP_REWRITE_TOOL_GOOGLE,
+  ACP_REWRITE_TOOL_NAME: () => ACP_REWRITE_TOOL_NAME,
+  ACP_REWRITE_TOOL_OPENAI: () => ACP_REWRITE_TOOL_OPENAI,
+  ACP_REWRITE_TOOL_RESPONSES: () => ACP_REWRITE_TOOL_RESPONSES,
   ACP_SEARCH_CLOSE: () => ACP_SEARCH_CLOSE,
   ACP_SEARCH_OPEN: () => ACP_SEARCH_OPEN,
   ACP_STATUS_CLOSE: () => ACP_STATUS_CLOSE,
@@ -94,6 +109,7 @@ __export(index_exports, {
   ACP_TOOLS_RESPONSES: () => ACP_TOOLS_RESPONSES,
   ACP_TOOL_NAMES: () => ACP_TOOL_NAMES,
   BLOCKED_REF: () => BLOCKED_REF,
+  BLOCK_OP_TOOL_NAMES: () => BLOCK_OP_TOOL_NAMES,
   BoundaryNotFoundError: () => BoundaryNotFoundError,
   COMPRESS_PARAMETERS: () => COMPRESS_PARAMETERS,
   COMPRESS_PHILOSOPHY: () => COMPRESS_PHILOSOPHY,
@@ -110,7 +126,6 @@ __export(index_exports, {
   DEFAULT_ABSORB_CONFIG: () => DEFAULT_ABSORB_CONFIG,
   DEFAULT_ALGORITHM: () => DEFAULT_ALGORITHM,
   DEFAULT_CCR_CONFIG: () => DEFAULT_CCR_CONFIG,
-  DEFAULT_CRUSH_CONFIG: () => DEFAULT_CRUSH_CONFIG,
   DEFAULT_OUTPUT_STEERING_CONFIG: () => DEFAULT_OUTPUT_STEERING_CONFIG,
   DEFAULT_ROLE_WEIGHTS: () => DEFAULT_ROLE_WEIGHTS,
   DEFAULT_RULE_LIMITS: () => DEFAULT_RULE_LIMITS,
@@ -149,6 +164,7 @@ __export(index_exports, {
   TIMELINE_RULE_LINE: () => TIMELINE_RULE_LINE,
   VERBOSITY_LEVELS: () => VERBOSITY_LEVELS,
   VIABLE_RANGE_MIN_TOKENS: () => VIABLE_RANGE_MIN_TOKENS,
+  WHEN_NOT_TO_COMPRESS: () => WHEN_NOT_TO_COMPRESS,
   activeAncestorIds: () => activeAncestorIds,
   activeBlockSpans: () => activeBlockSpans,
   activeBlocks: () => activeBlocks,
@@ -160,7 +176,6 @@ __export(index_exports, {
   appendAbsorbPrompts: () => appendAbsorbPrompts,
   applyAbsorb: () => applyAbsorb,
   applyAcpToolOverrides: () => applyAcpToolOverrides,
-  applyCrushToMessages: () => applyCrushToMessages,
   applyMessageFilters: () => applyMessageFilters,
   applyRetrieve: () => applyRetrieve,
   applySectionOverrides: () => applySectionOverrides,
@@ -172,6 +187,7 @@ __export(index_exports, {
   blockVisibleInRange: () => blockVisibleInRange,
   buildAbsorbPrompt: () => buildAbsorbPrompt,
   buildAbsorbSystemPrompt: () => buildAbsorbSystemPrompt,
+  buildBlockOpsSystemPrompt: () => buildBlockOpsSystemPrompt,
   buildCacheReport: () => buildCacheReport,
   buildCompressHybridSystemPrompt: () => buildCompressHybridSystemPrompt,
   buildCompressSystemPrompt: () => buildCompressSystemPrompt,
@@ -184,14 +200,12 @@ __export(index_exports, {
   builtinSource: () => builtinSource,
   ccrStoreNode: () => ccrStoreNode,
   clampEffortToFloor: () => clampEffortToFloor,
-  classifyCrushText: () => classifyCrushText,
   classifyKind: () => classifyKind,
   classifyTurn: () => classifyTurn,
   clearDocFeatures: () => clearDocFeatures,
   clearMessageFilters: () => clearMessageFilters,
   clearRules: () => clearRules,
   cloneWithDescriptions: () => cloneWithDescriptions,
-  codeTrimPlugin: () => codeTrimPlugin,
   collectBlockContent: () => collectBlockContent,
   collectLatestProtected: () => collectLatestProtected,
   collectProtectedToolCallIds: () => collectProtectedToolCallIds,
@@ -206,7 +220,6 @@ __export(index_exports, {
   createInitialState: () => createInitialState,
   createPackResolver: () => createPackResolver,
   createRenderRefsNode: () => createRenderRefsNode,
-  crushText: () => crushText,
   deactivateBlock: () => deactivateBlock,
   decideOutputSteering: () => decideOutputSteering,
   decomposeSample: () => decomposeSample,
@@ -219,7 +232,6 @@ __export(index_exports, {
   docFeatures: () => docFeatures,
   emptyRefMap: () => emptyRefMap,
   estimateTokensFast: () => estimateTokensFast,
-  evaluateToolResult: () => evaluateToolResult,
   extractCommand: () => extractCommand,
   findActiveAncestor: () => findActiveAncestor,
   findBlocksOverlappingMessages: () => findBlocksOverlappingMessages,
@@ -252,14 +264,11 @@ __export(index_exports, {
   isSummaryMessageId: () => isSummaryMessageId,
   isToolMessage: () => isToolMessage,
   isValidPackName: () => isValidPackName,
-  jsonFoldPlugin: () => jsonFoldPlugin,
   leanHowToCompress: () => leanHowToCompress,
   leanPack: () => leanPack,
-  listCrushPlugins: () => listCrushPlugins,
   listMessageFilters: () => listMessageFilters,
   listRules: () => listRules,
   listSearchAlgorithms: () => listSearchAlgorithms,
-  logSelectPlugin: () => logSelectPlugin,
   makeIO: () => makeIO,
   markBlockRestoredInline: () => markBlockRestoredInline,
   matchSession: () => matchSession,
@@ -281,7 +290,6 @@ __export(index_exports, {
   rebuildCompressionState: () => rebuildCompressionState,
   refForRaw: () => refForRaw,
   refToIndex: () => refToIndex,
-  registerCrushPlugin: () => registerCrushPlugin,
   registerMessageFilter: () => registerMessageFilter,
   registerSearchAlgorithm: () => registerSearchAlgorithm,
   removeRule: () => removeRule,
@@ -291,12 +299,10 @@ __export(index_exports, {
   renderRefsNode: () => renderRefsNode,
   renderSteeringBlock: () => renderSteeringBlock,
   renderVisibleRefs: () => renderVisibleRefs,
-  resetCrushPlugins: () => resetCrushPlugins,
   resolveAbsorbConfig: () => resolveAbsorbConfig,
   resolveBlockSpan: () => resolveBlockSpan,
   resolveBoundaries: () => resolveBoundaries,
   resolveCcrConfig: () => resolveCcrConfig,
-  resolveCrushConfig: () => resolveCrushConfig,
   resolveOutputSteeringConfig: () => resolveOutputSteeringConfig,
   resolvePrompts: () => resolvePrompts,
   resolveRuleLimits: () => resolveRuleLimits,
@@ -304,9 +310,12 @@ __export(index_exports, {
   resolveVerbosityLevel: () => resolveVerbosityLevel,
   restampContentStore: () => restampContentStore,
   restampRefsToLedger: () => restampRefsToLedger,
+  restoreBlocks: () => restoreBlocks,
   restoreStoredPlaceholderText: () => restoreStoredPlaceholderText,
+  retireBlocks: () => retireBlocks,
   retrieveByRef: () => retrieveByRef,
   retrievedMessageId: () => retrievedMessageId,
+  rewriteBlockSummary: () => rewriteBlockSummary,
   runPipeline: () => runPipeline,
   sanitizePackSurface: () => sanitizePackSurface,
   searchBlocks: () => searchBlocks,
@@ -321,7 +330,6 @@ __export(index_exports, {
   syncBlocks: () => syncBlocks,
   toolPathOf: () => toolPathOf,
   truncateLargeToolOutputs: () => truncateLargeToolOutputs,
-  unregisterCrushPlugin: () => unregisterCrushPlugin,
   validateConfig: () => validateConfig,
   verbosityDirective: () => verbosityDirective,
   viableRanges: () => viableRanges,
@@ -329,895 +337,7 @@ __export(index_exports, {
 });
 module.exports = __toCommonJS(index_exports);
 
-// dist/chunk-KW5XKWQH.js
-function createInitialState() {
-  return {
-    blocks: [],
-    messageRefs: { byRaw: {}, byRef: {} },
-    tokenSnapshot: {},
-    nudge: {
-      lastPerMessageNudgeTokens: 0,
-      lastNudgeShownTokens: 0,
-      baselineTokens: 0,
-      anchors: {},
-      lastShownByTier: {}
-    },
-    stats: {
-      tokensCompressed: 0,
-      compressionCount: 0,
-      absorbedTokens: 0,
-      storedCount: 0,
-      retrievalCount: 0
-    },
-    absorbed: [],
-    rules: [],
-    nextRuleId: 1,
-    nextBlockId: 1,
-    nextRunId: 1
-  };
-}
-function allocateBlockId(state) {
-  const id = state.nextBlockId;
-  state.nextBlockId = Math.max(1, id) + 1;
-  return `b${id}`;
-}
-function allocateRunId(state) {
-  const id = state.nextRunId;
-  state.nextRunId = Math.max(1, id) + 1;
-  return `r${id}`;
-}
-function blockById(state, blockId) {
-  return state.blocks.find((block) => block.blockId === blockId);
-}
-function activeBlocks(state) {
-  return state.blocks.filter((block) => block.active);
-}
-function coveredMessageIds(state) {
-  const covered = /* @__PURE__ */ new Set();
-  for (const block of state.blocks) {
-    if (!block.active) continue;
-    for (const id of block.effectiveMessageIds) covered.add(id);
-  }
-  return covered;
-}
-function isLiveCheckpointCarrier(message, state) {
-  var _a;
-  const carrierOf = message.summaryOfBlockId;
-  return carrierOf !== void 0 && ((_a = blockById(state, carrierOf)) == null ? void 0 : _a.active) === true;
-}
-function highestActiveTier(state) {
-  let highest = 0;
-  for (const block of state.blocks) {
-    if (block.active && block.tier > highest) highest = block.tier;
-  }
-  return highest;
-}
-function advanceSurvival(state, promotionThreshold) {
-  for (const block of state.blocks) {
-    if (!block.active) continue;
-    block.survivedCount += 1;
-    if (block.survivedCount >= promotionThreshold) {
-      block.generation = "old";
-    }
-  }
-}
-
-// dist/chunk-7A3PMCZO.js
-var SUMMARY_HEADER = "[Compressed conversation section]";
-var SUMMARY_ID_PREFIX = "acp_summary_";
-function summaryMessageId(blockId) {
-  return `${SUMMARY_ID_PREFIX}${blockId}`;
-}
-function isSummaryMessageId(id) {
-  return id.startsWith(SUMMARY_ID_PREFIX);
-}
-function baseIdOf(id) {
-  const hash = id.indexOf("#");
-  return hash > 0 ? id.substring(0, hash) : id;
-}
-function isCovered(id, coveredBases) {
-  return coveredBases.has(baseIdOf(id));
-}
-function coveredSeqIntervals(state) {
-  const intervals = [];
-  for (const block of state.blocks) {
-    if (!block.active) continue;
-    if (typeof block.startSeq === "number" && typeof block.endSeq === "number" && block.startSeq >= 0 && block.endSeq >= block.startSeq) {
-      intervals.push({ start: block.startSeq, end: block.endSeq });
-    }
-  }
-  return intervals;
-}
-function isCoveredBySeq(seq, intervals) {
-  if (typeof seq !== "number" || !Number.isInteger(seq)) return false;
-  for (const interval of intervals) {
-    if (seq >= interval.start && seq <= interval.end) return true;
-  }
-  return false;
-}
-function isRenderedSummaryMessage(message) {
-  return isSummaryMessageId(message.id) && message.role === "system" && message.contentType === "text";
-}
-function prune(messages, state, options = {}) {
-  var _a, _b;
-  const covered = coveredMessageIds(state);
-  if (covered.size === 0) return [...messages];
-  const coveredBases = /* @__PURE__ */ new Set();
-  for (const id of covered) coveredBases.add(baseIdOf(id));
-  const inject = (_a = options.injectSummaries) != null ? _a : true;
-  const isCompressTool = (_b = options.isCompressTool) != null ? _b : ((name) => name === "compress");
-  const firstUserIndex = messages.findIndex(
-    (message) => message.role === "user"
-  );
-  let lastUserIndex = -1;
-  for (let i = messages.length - 1; i >= 0; i--) {
-    if (messages[i].role === "user") {
-      lastUserIndex = i;
-      break;
-    }
-  }
-  const baseIndexById = /* @__PURE__ */ new Map();
-  const summaryIndexById = /* @__PURE__ */ new Map();
-  messages.forEach((message, index) => {
-    const base = baseIdOf(message.id);
-    const existing = baseIndexById.get(base);
-    if (existing === void 0 || index < existing)
-      baseIndexById.set(base, index);
-    if (isRenderedSummaryMessage(message))
-      summaryIndexById.set(message.id, index);
-  });
-  const visibleCompressCallIds = /* @__PURE__ */ new Set();
-  if (inject) {
-    for (const message of messages) {
-      if (message.contentType === "tool-call" && message.toolCallId && typeof message.toolName === "string" && isCompressTool(message.toolName)) {
-        visibleCompressCallIds.add(message.toolCallId);
-      }
-    }
-  }
-  const anchors = inject ? collectSummaryAnchors(
-    state,
-    baseIndexById,
-    summaryIndexById,
-    options.headSummaryAnchors ? 0 : lastUserIndex >= 0 ? lastUserIndex : messages.length,
-    visibleCompressCallIds
-  ) : [];
-  const knownSummaryIds = new Set(
-    inject ? state.blocks.map((block) => summaryMessageId(block.blockId)) : []
-  );
-  return stripOrphanedReasoning(
-    stripOrphanedToolResults(
-      stripOrphanedToolCalls(
-        rebuildMessages(
-          messages,
-          coveredBases,
-          // #4316 layer 3: positional claims, built once per prune pass.
-          coveredSeqIntervals(state),
-          firstUserIndex,
-          anchors,
-          knownSummaryIds,
-          options.headSummaryAnchors === true
-        ),
-        isCompressTool
-      )
-    )
-  );
-}
-function collectSummaryAnchors(state, baseIndexById, summaryIndexById, fallbackIndex, visibleCompressCallIds) {
-  const anchors = [];
-  for (const block of activeBlocks(state)) {
-    if (block.compressCallId && visibleCompressCallIds.has(block.compressCallId))
-      continue;
-    const existingIndex = summaryIndexById.get(summaryMessageId(block.blockId));
-    if (existingIndex !== void 0) {
-      anchors.push({
-        blockId: block.blockId,
-        summary: block.summary,
-        topic: block.topic,
-        insertAt: existingIndex
-      });
-      continue;
-    }
-    const anchorIds = block.directMessageIds && block.directMessageIds.length > 0 ? block.directMessageIds : block.effectiveMessageIds;
-    let earliest = null;
-    for (const id of anchorIds) {
-      const index = baseIndexById.get(baseIdOf(id));
-      if (index !== void 0 && (earliest === null || index < earliest)) {
-        earliest = index;
-      }
-    }
-    anchors.push({
-      blockId: block.blockId,
-      summary: block.summary,
-      topic: block.topic,
-      // Unresolved (no anchor id present in this input): park before the
-      // newest user message — see prune() for the #3640/#2733 reasoning.
-      // Tail-parking (the pre-#3640 behavior) let stale summaries land after
-      // the user's current question, which the model then answered instead.
-      insertAt: earliest != null ? earliest : fallbackIndex,
-      unresolved: earliest === null
-    });
-  }
-  anchors.sort((left, right) => left.insertAt - right.insertAt);
-  return anchors;
-}
-function buildAnchorPairingIndex(messages) {
-  const n = messages.length;
-  const resultIndexByCallId = /* @__PURE__ */ new Map();
-  messages.forEach((message, at) => {
-    if (message.contentType !== "tool-result") return;
-    if (typeof message.toolCallId !== "string") return;
-    if (!resultIndexByCallId.has(message.toolCallId)) {
-      resultIndexByCallId.set(message.toolCallId, at);
-    }
-  });
-  const runStart = new Int32Array(n).fill(-1);
-  for (let i = 0; i < n; ) {
-    if (messages[i].role !== "assistant") {
-      i++;
-      continue;
-    }
-    let j = i;
-    while (j + 1 < n && messages[j + 1].role === "assistant") j++;
-    for (let k = i; k <= j; k++) runStart[k] = i;
-    i = j + 1;
-  }
-  const prefixEnd = new Int32Array(n + 1);
-  for (let i = 0; i < n; i++) {
-    const message = messages[i];
-    let end = 0;
-    if (message.role === "assistant" && message.contentType === "tool-call" && typeof message.toolCallId === "string") {
-      const resultIndex = resultIndexByCallId.get(message.toolCallId);
-      if (resultIndex !== void 0) end = resultIndex + 1;
-    }
-    prefixEnd[i + 1] = Math.max(prefixEnd[i], end);
-  }
-  return { runStart, prefixEnd };
-}
-function pairSafeAnchorIndex(messages, index, ix) {
-  const n = messages.length;
-  let safe = index;
-  if (safe > 0 && safe < n) {
-    const start = ix.runStart[safe];
-    if (start >= 0 && messages[safe - 1].role === "assistant") {
-      safe = start;
-    }
-  }
-  if (safe < 0 || safe > n) return safe;
-  for (let guard = 0; guard < n; guard++) {
-    const next = Math.max(safe, ix.prefixEnd[safe]);
-    if (next === safe) break;
-    safe = next;
-  }
-  return safe;
-}
-var wireIndexOf = (m) => m.wireIndex;
-function rebuildMessages(messages, coveredBases, seqIntervals, firstUserIndex, anchors, knownSummaryIds, headAnchors) {
-  let firstUserPinEnd = firstUserIndex + 1;
-  if (firstUserIndex >= 0) {
-    const firstWire = wireIndexOf(messages[firstUserIndex]);
-    if (firstWire !== void 0) {
-      while (firstUserPinEnd < messages.length && messages[firstUserPinEnd].role === "user" && wireIndexOf(messages[firstUserPinEnd]) === firstWire) {
-        firstUserPinEnd++;
-      }
-    }
-  }
-  const ix = anchors.length > 0 ? buildAnchorPairingIndex(messages) : null;
-  const safeAnchors = anchors.map((anchor) => __spreadProps(__spreadValues({}, anchor), {
-    insertAt: ix ? pairSafeAnchorIndex(messages, anchor.insertAt, ix) : anchor.insertAt
-  })).map((anchor) => __spreadProps(__spreadValues({}, anchor), {
-    // #2733/#3642: a summary may NEVER precede the pinned opening wire
-    // message — now measured to the END of the opening core run
-    // (firstUserPinEnd), so an anchor can never land between the opening
-    // message's split parts either.
-    insertAt: headAnchors ? anchor.insertAt : Math.max(
-      anchor.insertAt,
-      anchor.unresolved === true ? firstUserIndex : firstUserPinEnd
-    )
-  })).sort((left, right) => left.insertAt - right.insertAt);
-  const result = [];
-  const pending = [...safeAnchors];
-  for (let index = 0; index < messages.length; index++) {
-    while (pending.length > 0 && pending[0].insertAt === index) {
-      result.push(renderSummary(pending.shift()));
-    }
-    if (index === firstUserIndex && firstUserIndex >= 0) {
-      for (let k = index; k < firstUserPinEnd; k++) {
-        result.push(messages[k]);
-      }
-      index = firstUserPinEnd - 1;
-      continue;
-    }
-    if (isCovered(messages[index].id, coveredBases)) continue;
-    if (isCoveredBySeq(messages[index].ledgerSeq, seqIntervals)) continue;
-    if (isRenderedSummaryMessage(messages[index]) && knownSummaryIds.has(messages[index].id))
-      continue;
-    result.push(messages[index]);
-  }
-  while (pending.length > 0) {
-    result.push(renderSummary(pending.shift()));
-  }
-  return result;
-}
-function renderSummary(anchor) {
-  const body = anchor.summary.trim();
-  const topicLine = anchor.topic ? `${SUMMARY_HEADER} \u2014 ${anchor.topic}` : SUMMARY_HEADER;
-  const text = body.length === 0 ? topicLine : `${topicLine}
-${body}`;
-  return {
-    id: summaryMessageId(anchor.blockId),
-    role: "system",
-    contentType: "text",
-    text
-  };
-}
-function stripOrphanedToolResults(messages) {
-  const openCallIds = /* @__PURE__ */ new Set();
-  const drop = /* @__PURE__ */ new Set();
-  for (let i = 0; i < messages.length; i++) {
-    const m = messages[i];
-    if (m.contentType === "tool-call") {
-      if (m.toolCallId) openCallIds.add(m.toolCallId);
-    } else if (m.contentType === "tool-result" && m.toolCallId) {
-      if (!openCallIds.has(m.toolCallId)) drop.add(i);
-    }
-  }
-  return drop.size === 0 ? messages : messages.filter((_, i) => !drop.has(i));
-}
-function stripOrphanedToolCalls(messages, isCompressTool) {
-  const answeredCallIds = /* @__PURE__ */ new Set();
-  const drop = /* @__PURE__ */ new Set();
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const m = messages[i];
-    if (m.contentType === "tool-result") {
-      if (m.toolCallId) answeredCallIds.add(m.toolCallId);
-    } else if (m.contentType === "tool-call" && m.toolCallId) {
-      if (typeof m.toolName === "string" && isCompressTool(m.toolName)) continue;
-      if (!answeredCallIds.has(m.toolCallId)) drop.add(i);
-    }
-  }
-  return drop.size === 0 ? messages : messages.filter((_, i) => !drop.has(i));
-}
-function stripOrphanedReasoning(messages) {
-  const drop = /* @__PURE__ */ new Set();
-  for (let i = 0; i < messages.length; i++) {
-    if (drop.has(i)) continue;
-    if (messages[i].contentType !== "reasoning") continue;
-    let j = i;
-    while (j + 1 < messages.length && messages[j + 1].contentType === "reasoning") {
-      j++;
-    }
-    const companion = messages[j + 1];
-    const hasCompanion = companion !== void 0 && companion.role === "assistant" && (companion.contentType === "text" || companion.contentType === "tool-call");
-    if (!hasCompanion) {
-      for (let k = i; k <= j; k++) drop.add(k);
-    }
-  }
-  if (drop.size === 0) return messages;
-  return messages.filter((_, i) => !drop.has(i));
-}
-function asObj(v) {
-  return typeof v === "object" && v !== null ? v : void 0;
-}
-function isInlineDataUrl(u) {
-  return typeof u === "string" && /^data:[^;,]+(?:;base64)?,.+$/i.test(u);
-}
-var EPHEMERAL_QUERY_PARAM = /^(?:x-(?:amz|goog|ms|cf|r2|oss|azure|obs|cos|bce)-.*|(?:expires?|expiry|exp|ttl|signature|sig|session-token|security-token|token|auth))$/i;
-function looksEphemeralSignedUrl(ref) {
-  if (!/^https?:\/\//i.test(ref)) return false;
-  const q = ref.indexOf("?");
-  if (q === -1) return false;
-  for (const pair of ref.slice(q + 1).split("&")) {
-    const eq = pair.indexOf("=");
-    const name = eq === -1 ? pair : pair.slice(0, eq);
-    if (name !== "" && EPHEMERAL_QUERY_PARAM.test(name)) return true;
-  }
-  return false;
-}
-function pushRef(refs, ref) {
-  if (typeof ref !== "string" || ref.length === 0 || isInlineDataUrl(ref)) return;
-  if (looksEphemeralSignedUrl(ref)) return;
-  refs.push(ref);
-}
-function extractMediaRefs(message) {
-  var _a, _b;
-  const m = message;
-  const refs = [];
-  const roc = asObj(m.rawOpenaiContent);
-  if (roc) {
-    if (roc.type === "image_url") pushRef(refs, (_a = asObj(roc.image_url)) == null ? void 0 : _a.url);
-    else if (roc.type === "file") {
-      pushRef(refs, roc.file_id);
-      pushRef(refs, roc.url);
-    }
-  }
-  if (Array.isArray(m.rawOpenaiContentParts)) {
-    for (const p of m.rawOpenaiContentParts) {
-      const part = asObj(p);
-      if (!part) continue;
-      if (part.type === "image_url") pushRef(refs, (_b = asObj(part.image_url)) == null ? void 0 : _b.url);
-      else if (part.type === "file") {
-        pushRef(refs, part.file_id);
-        pushRef(refs, part.url);
-      }
-    }
-  }
-  const ab = asObj(m.rawAnthropicBlock);
-  if (ab) {
-    if (ab.type === "image") {
-      const source = asObj(ab.source);
-      if ((source == null ? void 0 : source.type) === "url") pushRef(refs, source.url);
-    } else if (ab.type === "tool_result" && Array.isArray(ab.content)) {
-      for (const b of ab.content) {
-        const blk = asObj(b);
-        if ((blk == null ? void 0 : blk.type) !== "image") continue;
-        const source = asObj(blk.source);
-        if ((source == null ? void 0 : source.type) === "url") pushRef(refs, source.url);
-      }
-    }
-  }
-  const item = asObj(m.rawResponsesItem);
-  if (item) {
-    const parts = [];
-    if (item.type === "input_image") parts.push(item);
-    for (const key of ["content", "output"]) {
-      const arr = item[key];
-      if (Array.isArray(arr))
-        for (const p of arr) {
-          const o = asObj(p);
-          if ((o == null ? void 0 : o.type) === "input_image") parts.push(o);
-        }
-    }
-    for (const p of parts) pushRef(refs, p.image_url);
-  }
-  if (Array.isArray(m.rawGoogleParts)) {
-    const walk = (parts) => {
-      var _a2;
-      for (const p of parts) {
-        const part = asObj(p);
-        if (!part) continue;
-        pushRef(refs, (_a2 = asObj(part.fileData)) == null ? void 0 : _a2.fileUri);
-        const fr = asObj(part.functionResponse);
-        if (fr && Array.isArray(fr.parts)) walk(fr.parts);
-      }
-    };
-    walk(m.rawGoogleParts);
-  }
-  return [...new Set(refs)];
-}
-function hasRefRecoverableMediaPayload(message) {
-  return extractMediaRefs(message).length > 0;
-}
-var MEDIA_REFS_MARKER = "MEDIA REFS (verbatim re-access handles \u2014 preserve when distilling):";
-function stripMediaRefsSection(summary) {
-  const lines = summary.split("\n");
-  const idx = lines.findIndex((l) => l.trim() === MEDIA_REFS_MARKER);
-  if (idx === -1) return summary;
-  let end = idx + 1;
-  while (end < lines.length && lines[end].startsWith("- ")) end++;
-  lines.splice(idx, end - idx);
-  return lines.join("\n");
-}
-function parseMediaRefsSection(summary) {
-  const lines = summary.split("\n");
-  const idx = lines.findIndex((l) => l.trim() === MEDIA_REFS_MARKER);
-  if (idx === -1) return [];
-  const out = [];
-  for (let i = idx + 1; i < lines.length && lines[i].startsWith("- "); i++)
-    out.push(lines[i].slice(2).trim());
-  return out;
-}
-function appendMediaRefsSection(summary, refs) {
-  if (refs.length === 0) return summary;
-  const base = stripMediaRefsSection(summary).replace(/\n+$/, "");
-  const section = `${MEDIA_REFS_MARKER}
-${refs.map((r) => `- ${r}`).join("\n")}`;
-  return base ? `${base}
-
-${section}` : section;
-}
-function collectFoldMediaRefs(directMessages, consumedBlocks) {
-  const seen = /* @__PURE__ */ new Set();
-  const refs = [];
-  const add = (r) => {
-    if (!seen.has(r)) {
-      seen.add(r);
-      refs.push(r);
-    }
-  };
-  for (const m of directMessages)
-    if (m) for (const r of extractMediaRefs(m)) add(r);
-  for (const b of consumedBlocks)
-    if (b) {
-      for (const r of parseMediaRefsSection(b.summary)) if (!looksEphemeralSignedUrl(r)) add(r);
-    }
-  return refs;
-}
-var ALWAYS_PROTECTED_TOOLS = ["compress", "acp_rule"];
-var FAILED_COMPRESS_RESULT_PREFIXES = [
-  "[Compression FAILED",
-  "[Compression refused",
-  "[Compression no-op"
-];
-function isCompressToolName(toolName, config) {
-  var _a;
-  if (!toolName) return false;
-  return toolName === "compress" || !!((_a = config == null ? void 0 : config.isCompressTool) == null ? void 0 : _a.call(config, toolName));
-}
-function isFailedCompressResult(msg, config) {
-  var _a;
-  const text = (_a = msg.text) != null ? _a : "";
-  return msg.contentType === "tool-result" && isCompressToolName(msg.toolName, config) && FAILED_COMPRESS_RESULT_PREFIXES.some((prefix) => text.startsWith(prefix));
-}
-function collectFailedCompressCallIds(messages, config) {
-  const ids = /* @__PURE__ */ new Set();
-  for (const m of messages) {
-    if (isFailedCompressResult(m, config) && m.toolCallId) ids.add(m.toolCallId);
-  }
-  return ids;
-}
-var COMPRESS_EXCHANGE_KEEP_RECENT = 3;
-function collectAgedCompressCallIds(messages, config, keepRecent = COMPRESS_EXCHANGE_KEEP_RECENT) {
-  const recent = [];
-  for (const m of messages) {
-    if (m.contentType === "tool-call" && m.toolCallId && isCompressToolName(m.toolName, config)) {
-      const at = recent.indexOf(m.toolCallId);
-      if (at >= 0) recent.splice(at, 1);
-      recent.push(m.toolCallId);
-      if (recent.length > Math.max(0, keepRecent)) recent.shift();
-    }
-  }
-  const aged = /* @__PURE__ */ new Set();
-  const keep = new Set(recent);
-  for (const m of messages) {
-    if (m.contentType !== "tool-call" || !m.toolCallId) continue;
-    if (!isCompressToolName(m.toolName, config)) continue;
-    if (!keep.has(m.toolCallId)) aged.add(m.toolCallId);
-  }
-  return aged;
-}
-var NEVER_PRESERVE_RECENT_TOOLS = [
-  "decompress",
-  "search_context",
-  "read",
-  "bash"
-];
-function isNeverPreserveRecent(msg, patterns, preservePatterns) {
-  if (msg.contentType !== "tool-call" && msg.contentType !== "tool-result") {
-    return false;
-  }
-  if (!msg.toolName) return false;
-  const base = patterns === void 0 ? NEVER_PRESERVE_RECENT_TOOLS : patterns;
-  const list = preservePatterns === void 0 || preservePatterns.length === 0 ? base : base.filter(
-    (tool) => !preservePatterns.some((p) => matchToolPattern(tool, p))
-  );
-  for (const pattern of list) {
-    if (matchToolPattern(msg.toolName, pattern)) return true;
-  }
-  return false;
-}
-function matchToolPattern(toolName, pattern) {
-  const name = toolName.toLowerCase();
-  const pat = pattern.toLowerCase();
-  if (pat.endsWith("*")) {
-    return name.startsWith(pat.slice(0, -1));
-  }
-  return name === pat;
-}
-var SKILL_MD_ANCHOR_RE = /([A-Za-z0-9][A-Za-z0-9._-]*)(?:\\\\|\\|\/)SKILL\.md/i;
-function isValidSkillName(name) {
-  return name.length > 0 && name.length <= 128 && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name);
-}
-function skillNameFromCallText(text) {
-  if (!text) return void 0;
-  let parsed;
-  try {
-    parsed = JSON.parse(text);
-  } catch (e) {
-    return void 0;
-  }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    return void 0;
-  }
-  const args = parsed;
-  for (const key of ["skill", "name", "command"]) {
-    const value = args[key];
-    if (typeof value === "string" && isValidSkillName(value)) return value;
-  }
-  return void 0;
-}
-function toolPathOf(msg) {
-  var _a, _b, _c;
-  const toolName = (_a = msg.toolName) != null ? _a : "";
-  if (!toolName || msg.contentType !== "tool-call") return toolName;
-  if (toolName.toLowerCase() === "skill") {
-    const name = skillNameFromCallText(msg.text);
-    if (name) return `skill/${name}`;
-  }
-  const anchored = (_c = ((_b = msg.text) != null ? _b : "").match(SKILL_MD_ANCHOR_RE)) == null ? void 0 : _c[1];
-  if (anchored && isValidSkillName(anchored)) return `skill/${anchored}`;
-  return toolName;
-}
-function matchToolPath(path2, pattern) {
-  var _a, _b;
-  const patSegs = pattern.toLowerCase().split("/");
-  const patFirst = (_a = patSegs[0]) != null ? _a : "";
-  const pathFirst = (_b = path2.toLowerCase().split("/")[0]) != null ? _b : "";
-  if (patSegs.length === 1) {
-    return matchToolPattern(pathFirst, patFirst);
-  }
-  const pathSegs = path2.toLowerCase().split("/");
-  if (patSegs.length === 2 && patSegs[1] === "*") {
-    return matchToolPattern(pathFirst, patFirst);
-  }
-  return patSegs.length === pathSegs.length && patSegs.every((seg, i) => {
-    var _a2;
-    return matchToolPattern((_a2 = pathSegs[i]) != null ? _a2 : "", seg);
-  });
-}
-function matchToolMessagePattern(msg, pattern) {
-  var _a;
-  const toolName = (_a = msg.toolName) != null ? _a : "";
-  if (!toolName) return false;
-  return matchToolPath(toolPathOf(msg), pattern) || matchToolPattern(toolName, pattern);
-}
-function virtualToolPathOf(msg, config) {
-  var _a;
-  if (msg.contentType === "tool-call" || msg.contentType === "tool-result") {
-    return void 0;
-  }
-  return (_a = config.messagePathOf) == null ? void 0 : _a.call(config, msg);
-}
-function lastUserAnchor(messages, covered, config) {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const msg = messages[i];
-    if (msg.role !== "user") continue;
-    if (typeof msg.text === "string" && msg.text.startsWith(SUMMARY_HEADER)) continue;
-    if (covered.has(msg.id)) continue;
-    if (virtualToolPathOf(msg, config) !== void 0) continue;
-    return msg;
-  }
-  return void 0;
-}
-function isMessageProtected(msg, config, failedToolCallIds) {
-  var _a, _b;
-  if ((_a = config.isMessageProtected) == null ? void 0 : _a.call(config, msg)) return true;
-  if (isFailedCompressResult(msg, config) || msg.toolCallId !== void 0 && (failedToolCallIds == null ? void 0 : failedToolCallIds.has(msg.toolCallId)) === true) {
-    return false;
-  }
-  if (msg.contentType !== "tool-call" && msg.contentType !== "tool-result" || !msg.toolName) {
-    const virtualPath = virtualToolPathOf(msg, config);
-    if (virtualPath) {
-      for (const pattern of config.protectedTools) {
-        if (matchToolPath(virtualPath, pattern)) return true;
-      }
-    }
-    return false;
-  }
-  if (ALWAYS_PROTECTED_TOOLS.includes(msg.toolName)) {
-    return true;
-  }
-  for (const pattern of config.protectedTools) {
-    if (matchToolMessagePattern(msg, pattern)) return true;
-  }
-  if ((_b = config.isToolProtected) == null ? void 0 : _b.call(config, msg.toolName, msg.text)) return true;
-  return false;
-}
-function collectProtectedToolCallIds(messages, config) {
-  const ids = /* @__PURE__ */ new Set();
-  const failedCompressCallIds = collectFailedCompressCallIds(messages, config);
-  for (const m of messages) {
-    if (m.contentType === "tool-call" && m.toolCallId && isMessageProtected(m, config, failedCompressCallIds)) {
-      ids.add(m.toolCallId);
-    }
-  }
-  return ids;
-}
-function isMessageProtectedWithPairing(msg, config, protectedCallIds, failedToolCallIds) {
-  if (isMessageProtected(msg, config, failedToolCallIds)) return true;
-  if (msg.contentType === "tool-result" && msg.toolCallId && !isFailedCompressResult(msg, config) && // #4289: a failed compress result is never re-protected via pairing
-  protectedCallIds.has(msg.toolCallId)) {
-    return true;
-  }
-  return false;
-}
-function collectLatestProtected(messages, config) {
-  var _a;
-  const callIds = /* @__PURE__ */ new Set();
-  const msgIds = /* @__PURE__ */ new Set();
-  const patterns = (_a = config.protectedLatestTools) != null ? _a : [];
-  if (patterns.length === 0) return { callIds, msgIds };
-  for (const pattern of patterns) {
-    if (pattern.includes("/")) {
-      const lastByPath = /* @__PURE__ */ new Map();
-      for (const m of messages) {
-        if (m.contentType === "tool-call" && m.toolName) {
-          if (!matchToolMessagePattern(m, pattern)) continue;
-          lastByPath.set(toolPathOf(m), m);
-          continue;
-        }
-        const virtualPath = virtualToolPathOf(m, config);
-        if (virtualPath && matchToolPath(virtualPath, pattern)) {
-          lastByPath.set(virtualPath, m);
-        }
-      }
-      for (const last2 of lastByPath.values()) {
-        if (last2.toolCallId) callIds.add(last2.toolCallId);
-        else msgIds.add(last2.id);
-      }
-      continue;
-    }
-    let last;
-    for (const m of messages) {
-      if (m.contentType === "tool-call" && m.toolName) {
-        if (matchToolMessagePattern(m, pattern)) {
-          last = m;
-        }
-        continue;
-      }
-      const virtualPath = virtualToolPathOf(m, config);
-      if (virtualPath && matchToolPath(virtualPath, pattern)) {
-        last = m;
-      }
-    }
-    if (!last) continue;
-    if (last.toolCallId) callIds.add(last.toolCallId);
-    else msgIds.add(last.id);
-  }
-  return { callIds, msgIds };
-}
-function isMessageLatestProtected(msg, latest) {
-  if (latest.msgIds.has(msg.id)) return true;
-  if ((msg.contentType === "tool-call" || msg.contentType === "tool-result") && msg.toolCallId && latest.callIds.has(msg.toolCallId)) {
-    return true;
-  }
-  return false;
-}
-function hasMediaPayload(msg) {
-  var _a;
-  const m = msg;
-  if (typeof m.imageBase64 === "string" && m.imageBase64.length > 0)
-    return true;
-  if (m.rawOpenaiContent != null) return true;
-  if (Array.isArray(m.rawOpenaiContentParts) && m.rawOpenaiContentParts.length > 0)
-    return true;
-  const ab = m.rawAnthropicBlock;
-  if (isObjWith(ab, "type", "image")) return true;
-  if (isObjWith(ab, "type", "tool_result")) {
-    const content = ab.content;
-    if (Array.isArray(content))
-      return content.some((p) => !isObjWith(p, "type", "text"));
-  }
-  const abType = (_a = asObj2(ab)) == null ? void 0 : _a.type;
-  if (typeof abType === "string" && abType !== "image" && abType !== "tool_result" && abType !== "redacted_thinking")
-    return true;
-  const item = m.rawResponsesItem;
-  if (isObjWith(item, "type", "input_image")) return true;
-  if (item && typeof item === "object") {
-    const content = item.content;
-    if (Array.isArray(content)) {
-      return content.some((p) => isObjWith(p, "type", "input_image"));
-    }
-  }
-  return false;
-}
-function hasUnrecoverableMediaPayload(msg) {
-  var _a, _b, _c, _d;
-  const m = msg;
-  if (m.rawAnthropicMessage != null)
-    return !isPlainTextSystemMessage(m.rawAnthropicMessage);
-  if (m.rawOpenaiMessage != null)
-    return !isPlainTextSystemMessage(m.rawOpenaiMessage);
-  if (m.role === "system" && m.rawResponsesItem != null)
-    return !isPlainTextResponsesSystemItem(m.rawResponsesItem);
-  const roc = m.rawOpenaiContent;
-  if (roc != null) {
-    const part = asObj2(roc);
-    const url = (part == null ? void 0 : part.type) === "image_url" ? (_a = asObj2(part.image_url)) == null ? void 0 : _a.url : void 0;
-    if (!isInlineDataUrl2(url)) return !hasRefRecoverableMediaPayload(msg);
-  }
-  if (Array.isArray(m.rawOpenaiContentParts)) {
-    for (const p of m.rawOpenaiContentParts) {
-      const part = asObj2(p);
-      const url = (part == null ? void 0 : part.type) === "image_url" ? (_b = asObj2(part.image_url)) == null ? void 0 : _b.url : void 0;
-      if (!isInlineDataUrl2(url)) return !hasRefRecoverableMediaPayload(msg);
-    }
-  }
-  const ab = asObj2(m.rawAnthropicBlock);
-  if (ab) {
-    if (ab.type === "image" && !anthropicSourceArchivable(asObj2(ab.source)))
-      return !hasRefRecoverableMediaPayload(msg);
-    if (ab.type === "tool_result") {
-      const content = ab.content;
-      if (Array.isArray(content)) {
-        for (const b of content) {
-          const blk = asObj2(b);
-          if (!blk || blk.type === "text") continue;
-          if (blk.type === "image") {
-            if (!anthropicSourceArchivable(asObj2(blk.source)))
-              return !hasRefRecoverableMediaPayload(msg);
-            continue;
-          }
-          return true;
-        }
-      }
-    }
-    if (typeof ab.type === "string" && ab.type !== "image" && ab.type !== "tool_result" && ab.type !== "redacted_thinking")
-      return true;
-  }
-  const item = asObj2(m.rawResponsesItem);
-  if (item) {
-    const parts = [];
-    if (item.type === "input_image") parts.push(item);
-    for (const key of ["content", "output"]) {
-      const arr = item[key];
-      if (Array.isArray(arr)) {
-        for (const p of arr) if (((_c = asObj2(p)) == null ? void 0 : _c.type) === "input_image") parts.push(p);
-      }
-    }
-    for (const p of parts) {
-      if (!isInlineDataUrl2((_d = asObj2(p)) == null ? void 0 : _d.image_url))
-        return !hasRefRecoverableMediaPayload(msg);
-    }
-  }
-  if (Array.isArray(m.rawGoogleParts)) {
-    for (const p of m.rawGoogleParts) {
-      const part = asObj2(p);
-      if (!part) continue;
-      if (part.fileData != null || part.videoMetadata != null)
-        return !hasRefRecoverableMediaPayload(msg);
-      const fr = asObj2(part.functionResponse);
-      if (fr && Array.isArray(fr.parts)) {
-        for (const np of fr.parts) {
-          const sub = asObj2(np);
-          if (sub && (sub.fileData != null || sub.videoMetadata != null))
-            return !hasRefRecoverableMediaPayload(msg);
-        }
-      }
-    }
-  }
-  return false;
-}
-function anthropicSourceArchivable(source) {
-  if (!source) return false;
-  if (source.type === "base64") return typeof source.data === "string";
-  if (source.type === "url") return isInlineDataUrl2(source.url);
-  return false;
-}
-function isPlainTextSystemMessage(raw) {
-  const m = asObj2(raw);
-  if (!m || Object.keys(m).some((k) => k !== "role" && k !== "content"))
-    return false;
-  if (typeof m.content === "string") return true;
-  return Array.isArray(m.content) && m.content.length > 0 && m.content.every((b) => {
-    const o = asObj2(b);
-    return (o == null ? void 0 : o.type) === "text" && Object.keys(o).every(
-      (k) => k === "type" || k === "text" || k === "cache_control"
-    );
-  });
-}
-function isPlainTextResponsesSystemItem(raw) {
-  const m = asObj2(raw);
-  if (!m || Object.keys(m).some(
-    (k) => k !== "type" && k !== "role" && k !== "content"
-  ))
-    return false;
-  if (typeof m.content === "string") return true;
-  return Array.isArray(m.content) && m.content.length > 0 && m.content.every((b) => {
-    const o = asObj2(b);
-    return o != null && (o.type === "input_text" || o.type === "output_text") && typeof o.text === "string" && Object.keys(o).every((k) => k === "type" || k === "text");
-  });
-}
-function asObj2(v) {
-  return typeof v === "object" && v !== null ? v : void 0;
-}
-function isInlineDataUrl2(u) {
-  return typeof u === "string" && /^data:[^;,]+(?:;base64)?,.+$/i.test(u);
-}
-function isObjWith(v, key, value) {
-  return typeof v === "object" && v !== null && v[key] === value;
-}
-
-// dist/chunk-MDKNL567.js
+// tmp/bc/billion-context-master/kernel/dist/chunk-H5KBAFEH.js
 var import_module = require("module");
 var REF_WIDTH = 5;
 var MIN_INDEX = 1;
@@ -1750,7 +870,7 @@ function compact(parts) {
   while (parts.length > 0 && parts[0] === "") parts.shift();
   return parts;
 }
-var ONE_CALL_HINT = "ONE call, ONE string \u2014 fold every range you keep into a single compress call: one JSON-escaped string holding one block per range ('m00150\u2013m00220 topic' header line, then the summary). Ranges you still need can wait \u2014 they reappear in later nudges; never split the batch across separate calls.";
+var ONE_CALL_HINT = "ONE call, ONE string \u2014 fold every range you keep into a single compress call: one plain string holding one block per range ('m00150\u2013m00220 topic' header line, then the summary). Ranges you still need can wait \u2014 they reappear in later nudges; never split the batch across separate calls.";
 var ANTHROPIC_LANE_NOTE = "Write the summary ONLY as the `compress` tool's `content` argument. Never emit `<analysis>` or `<summary>` tags in your reply text \u2014 they are not parsed, and a reply without a tool call ends the turn.";
 function renderNudgeText(decision, prompts = defaultPrompts, sections = {}, protocol) {
   var _a, _b, _c, _d, _e, _f, _g, _h, _i;
@@ -1857,7 +977,935 @@ function scrubLoneSurrogates(text) {
   return text.replace(/[\ud800-\udbff](?![\udc00-\udfff])/g, "\uFFFD").replace(new RegExp("(?<![\\ud800-\\udbff])[\\udc00-\\udfff]", "g"), "\uFFFD");
 }
 
-// dist/index.js
+// tmp/bc/billion-context-master/kernel/dist/chunk-6ECDTFU5.js
+function createInitialState() {
+  return {
+    blocks: [],
+    messageRefs: { byRaw: {}, byRef: {} },
+    tokenSnapshot: {},
+    nudge: {
+      lastPerMessageNudgeTokens: 0,
+      lastNudgeShownTokens: 0,
+      baselineTokens: 0,
+      anchors: {},
+      lastShownByTier: {}
+    },
+    stats: {
+      tokensCompressed: 0,
+      compressionCount: 0,
+      absorbedTokens: 0,
+      storedCount: 0,
+      retrievalCount: 0
+    },
+    absorbed: [],
+    rules: [],
+    nextRuleId: 1,
+    nextBlockId: 1,
+    nextRunId: 1
+  };
+}
+function allocateBlockId(state) {
+  const id = state.nextBlockId;
+  state.nextBlockId = Math.max(1, id) + 1;
+  return `b${id}`;
+}
+function allocateRunId(state) {
+  const id = state.nextRunId;
+  state.nextRunId = Math.max(1, id) + 1;
+  return `r${id}`;
+}
+function blockById(state, blockId) {
+  return state.blocks.find((block) => block.blockId === blockId);
+}
+function activeBlocks(state) {
+  return state.blocks.filter((block) => block.active);
+}
+function coveredMessageIds(state) {
+  const covered = /* @__PURE__ */ new Set();
+  for (const block of state.blocks) {
+    if (!block.active) continue;
+    for (const id of block.effectiveMessageIds) covered.add(id);
+  }
+  return covered;
+}
+function isLiveCheckpointCarrier(message, state) {
+  var _a;
+  const carrierOf = message.summaryOfBlockId;
+  return carrierOf !== void 0 && ((_a = blockById(state, carrierOf)) == null ? void 0 : _a.active) === true;
+}
+function highestActiveTier(state) {
+  let highest = 0;
+  for (const block of state.blocks) {
+    if (block.active && block.tier > highest) highest = block.tier;
+  }
+  return highest;
+}
+function advanceSurvival(state, promotionThreshold) {
+  for (const block of state.blocks) {
+    if (!block.active) continue;
+    block.survivedCount += 1;
+    if (block.survivedCount >= promotionThreshold) {
+      block.generation = "old";
+    }
+  }
+}
+
+// tmp/bc/billion-context-master/kernel/dist/chunk-AMMGW3CR.js
+var SUMMARY_HEADER = "[Compressed conversation section]";
+var SUMMARY_ID_PREFIX = "acp_summary_";
+function summaryMessageId(blockId) {
+  return `${SUMMARY_ID_PREFIX}${blockId}`;
+}
+function isSummaryMessageId(id) {
+  return id.startsWith(SUMMARY_ID_PREFIX);
+}
+function summaryBlockIdOf(id) {
+  return isSummaryMessageId(id) ? id.substring(SUMMARY_ID_PREFIX.length) : null;
+}
+function baseIdOf(id) {
+  const hash = id.indexOf("#");
+  return hash > 0 ? id.substring(0, hash) : id;
+}
+function isCovered(id, coveredBases) {
+  return coveredBases.has(baseIdOf(id));
+}
+function coveredSeqIntervals(state) {
+  const intervals = [];
+  for (const block of state.blocks) {
+    if (!block.active) continue;
+    if (typeof block.startSeq === "number" && typeof block.endSeq === "number" && block.startSeq >= 0 && block.endSeq >= block.startSeq) {
+      intervals.push({ start: block.startSeq, end: block.endSeq });
+    }
+  }
+  return intervals;
+}
+function isCoveredBySeq(seq, intervals) {
+  if (typeof seq !== "number" || !Number.isInteger(seq)) return false;
+  for (const interval of intervals) {
+    if (seq >= interval.start && seq <= interval.end) return true;
+  }
+  return false;
+}
+function isRenderedSummaryMessage(message) {
+  return isSummaryMessageId(message.id) && message.role === "system" && message.contentType === "text";
+}
+function prune(messages, state, options = {}) {
+  var _a, _b;
+  const covered = coveredMessageIds(state);
+  if (covered.size === 0) return [...messages];
+  const coveredBases = /* @__PURE__ */ new Set();
+  for (const id of covered) coveredBases.add(baseIdOf(id));
+  const inject = (_a = options.injectSummaries) != null ? _a : true;
+  const isCompressTool = (_b = options.isCompressTool) != null ? _b : ((name) => name === "compress");
+  const firstUserIndex = messages.findIndex(
+    (message) => message.role === "user"
+  );
+  let lastUserIndex = -1;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i].role === "user") {
+      lastUserIndex = i;
+      break;
+    }
+  }
+  const baseIndexById = /* @__PURE__ */ new Map();
+  const summaryIndexById = /* @__PURE__ */ new Map();
+  messages.forEach((message, index) => {
+    const base = baseIdOf(message.id);
+    const existing = baseIndexById.get(base);
+    if (existing === void 0 || index < existing)
+      baseIndexById.set(base, index);
+    if (isRenderedSummaryMessage(message))
+      summaryIndexById.set(message.id, index);
+  });
+  const visibleCompressCallIds = /* @__PURE__ */ new Set();
+  if (inject) {
+    for (const message of messages) {
+      if (message.contentType === "tool-call" && message.toolCallId && typeof message.toolName === "string" && isCompressTool(message.toolName)) {
+        visibleCompressCallIds.add(message.toolCallId);
+      }
+    }
+  }
+  const anchors = inject ? collectSummaryAnchors(
+    state,
+    baseIndexById,
+    summaryIndexById,
+    options.headSummaryAnchors ? 0 : lastUserIndex >= 0 ? lastUserIndex : messages.length,
+    visibleCompressCallIds
+  ) : [];
+  const knownSummaryIds = new Set(
+    inject ? state.blocks.map((block) => summaryMessageId(block.blockId)) : []
+  );
+  return stripOrphanedReasoning(
+    stripOrphanedToolResults(
+      stripOrphanedToolCalls(
+        rebuildMessages(
+          messages,
+          coveredBases,
+          // #4316 layer 3: positional claims, built once per prune pass.
+          coveredSeqIntervals(state),
+          firstUserIndex,
+          anchors,
+          knownSummaryIds,
+          options.headSummaryAnchors === true
+        ),
+        isCompressTool
+      )
+    ),
+    messages
+  );
+}
+function collectSummaryAnchors(state, baseIndexById, summaryIndexById, fallbackIndex, visibleCompressCallIds) {
+  const anchors = [];
+  for (const block of activeBlocks(state)) {
+    if (block.retired) continue;
+    if (block.compressCallId && visibleCompressCallIds.has(block.compressCallId))
+      continue;
+    const existingIndex = summaryIndexById.get(summaryMessageId(block.blockId));
+    if (existingIndex !== void 0) {
+      anchors.push({
+        blockId: block.blockId,
+        summary: block.summary,
+        topic: block.topic,
+        insertAt: existingIndex
+      });
+      continue;
+    }
+    const anchorIds = block.directMessageIds && block.directMessageIds.length > 0 ? block.directMessageIds : block.effectiveMessageIds;
+    let earliest = null;
+    for (const id of anchorIds) {
+      const index = baseIndexById.get(baseIdOf(id));
+      if (index !== void 0 && (earliest === null || index < earliest)) {
+        earliest = index;
+      }
+    }
+    anchors.push({
+      blockId: block.blockId,
+      summary: block.summary,
+      topic: block.topic,
+      // Unresolved (no anchor id present in this input): park before the
+      // newest user message — see prune() for the #3640/#2733 reasoning.
+      // Tail-parking (the pre-#3640 behavior) let stale summaries land after
+      // the user's current question, which the model then answered instead.
+      insertAt: earliest != null ? earliest : fallbackIndex,
+      unresolved: earliest === null
+    });
+  }
+  anchors.sort((left, right) => left.insertAt - right.insertAt);
+  return anchors;
+}
+function buildAnchorPairingIndex(messages) {
+  const n = messages.length;
+  const resultIndexByCallId = /* @__PURE__ */ new Map();
+  messages.forEach((message, at) => {
+    if (message.contentType !== "tool-result") return;
+    if (typeof message.toolCallId !== "string") return;
+    if (!resultIndexByCallId.has(message.toolCallId)) {
+      resultIndexByCallId.set(message.toolCallId, at);
+    }
+  });
+  const runStart = new Int32Array(n).fill(-1);
+  for (let i = 0; i < n; ) {
+    if (messages[i].role !== "assistant") {
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j + 1 < n && messages[j + 1].role === "assistant") j++;
+    for (let k = i; k <= j; k++) runStart[k] = i;
+    i = j + 1;
+  }
+  const prefixEnd = new Int32Array(n + 1);
+  for (let i = 0; i < n; i++) {
+    const message = messages[i];
+    let end = 0;
+    if (message.role === "assistant" && message.contentType === "tool-call" && typeof message.toolCallId === "string") {
+      const resultIndex = resultIndexByCallId.get(message.toolCallId);
+      if (resultIndex !== void 0) end = resultIndex + 1;
+    }
+    prefixEnd[i + 1] = Math.max(prefixEnd[i], end);
+  }
+  return { runStart, prefixEnd };
+}
+function pairSafeAnchorIndex(messages, index, ix) {
+  const n = messages.length;
+  let safe = index;
+  if (safe > 0 && safe < n) {
+    const start = ix.runStart[safe];
+    if (start >= 0 && messages[safe - 1].role === "assistant") {
+      safe = start;
+    }
+  }
+  if (safe < 0 || safe > n) return safe;
+  for (let guard = 0; guard < n; guard++) {
+    const next = Math.max(safe, ix.prefixEnd[safe]);
+    if (next === safe) break;
+    safe = next;
+  }
+  return safe;
+}
+var wireIndexOf = (m) => m.wireIndex;
+function rebuildMessages(messages, coveredBases, seqIntervals, firstUserIndex, anchors, knownSummaryIds, headAnchors) {
+  let firstUserPinEnd = firstUserIndex + 1;
+  if (firstUserIndex >= 0) {
+    const firstWire = wireIndexOf(messages[firstUserIndex]);
+    if (firstWire !== void 0) {
+      while (firstUserPinEnd < messages.length && messages[firstUserPinEnd].role === "user" && wireIndexOf(messages[firstUserPinEnd]) === firstWire) {
+        firstUserPinEnd++;
+      }
+    }
+  }
+  const ix = anchors.length > 0 ? buildAnchorPairingIndex(messages) : null;
+  const safeAnchors = anchors.map((anchor) => __spreadProps(__spreadValues({}, anchor), {
+    insertAt: ix ? pairSafeAnchorIndex(messages, anchor.insertAt, ix) : anchor.insertAt
+  })).map((anchor) => __spreadProps(__spreadValues({}, anchor), {
+    // #2733/#3642: a summary may NEVER precede the pinned opening wire
+    // message — now measured to the END of the opening core run
+    // (firstUserPinEnd), so an anchor can never land between the opening
+    // message's split parts either.
+    insertAt: headAnchors ? anchor.insertAt : Math.max(
+      anchor.insertAt,
+      anchor.unresolved === true ? firstUserIndex : firstUserPinEnd
+    )
+  })).sort((left, right) => left.insertAt - right.insertAt);
+  const result = [];
+  const pending = [...safeAnchors];
+  for (let index = 0; index < messages.length; index++) {
+    while (pending.length > 0 && pending[0].insertAt === index) {
+      result.push(renderSummary(pending.shift()));
+    }
+    if (index === firstUserIndex && firstUserIndex >= 0) {
+      for (let k = index; k < firstUserPinEnd; k++) {
+        result.push(messages[k]);
+      }
+      index = firstUserPinEnd - 1;
+      continue;
+    }
+    if (isCovered(messages[index].id, coveredBases)) continue;
+    if (isCoveredBySeq(messages[index].ledgerSeq, seqIntervals)) continue;
+    if (isRenderedSummaryMessage(messages[index]) && knownSummaryIds.has(messages[index].id))
+      continue;
+    result.push(messages[index]);
+  }
+  while (pending.length > 0) {
+    result.push(renderSummary(pending.shift()));
+  }
+  return result;
+}
+function renderSummary(anchor) {
+  const body = anchor.summary.trim();
+  const topicLine = anchor.topic ? `${SUMMARY_HEADER} \u2014 ${anchor.topic}` : SUMMARY_HEADER;
+  const text = body.length === 0 ? topicLine : `${topicLine}
+${body}`;
+  return {
+    id: summaryMessageId(anchor.blockId),
+    role: "system",
+    contentType: "text",
+    text
+  };
+}
+function stripOrphanedToolResults(messages) {
+  const openCallIds = /* @__PURE__ */ new Set();
+  const drop = /* @__PURE__ */ new Set();
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i];
+    if (m.contentType === "tool-call") {
+      if (m.toolCallId) openCallIds.add(m.toolCallId);
+    } else if (m.contentType === "tool-result" && m.toolCallId) {
+      if (!openCallIds.has(m.toolCallId)) drop.add(i);
+    }
+  }
+  return drop.size === 0 ? messages : messages.filter((_, i) => !drop.has(i));
+}
+function stripOrphanedToolCalls(messages, isCompressTool) {
+  const answeredCallIds = /* @__PURE__ */ new Set();
+  const drop = /* @__PURE__ */ new Set();
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m.contentType === "tool-result") {
+      if (m.toolCallId) answeredCallIds.add(m.toolCallId);
+    } else if (m.contentType === "tool-call" && m.toolCallId) {
+      if (typeof m.toolName === "string" && isCompressTool(m.toolName)) continue;
+      if (!answeredCallIds.has(m.toolCallId)) drop.add(i);
+    }
+  }
+  return drop.size === 0 ? messages : messages.filter((_, i) => !drop.has(i));
+}
+function hasPrePruneReasoningGap(reasoning, companion, prePrune, origIndex) {
+  const ri = origIndex.get(reasoning);
+  const ci = origIndex.get(companion);
+  if (ri === void 0 || ci === void 0 || ci <= ri) return true;
+  const rWire = wireIndexOf(reasoning);
+  const cWire = wireIndexOf(companion);
+  const sameWire = rWire !== void 0 && cWire !== void 0 && rWire === cWire;
+  for (let p = ri + 1; p < ci; p++) {
+    const mid = prePrune[p];
+    if (mid.contentType === "reasoning") {
+      const mWire = wireIndexOf(mid);
+      if (sameWire && mWire !== void 0 && mWire !== rWire) return true;
+      continue;
+    }
+    if (sameWire && mid.role === "assistant" && wireIndexOf(mid) === rWire) {
+      continue;
+    }
+    return true;
+  }
+  return false;
+}
+function stripOrphanedReasoning(messages, prePrune) {
+  const drop = /* @__PURE__ */ new Set();
+  let origIndex;
+  if (prePrune) {
+    origIndex = /* @__PURE__ */ new Map();
+    for (let idx = 0; idx < prePrune.length; idx++) {
+      origIndex.set(prePrune[idx], idx);
+    }
+  }
+  for (let i = 0; i < messages.length; i++) {
+    if (drop.has(i)) continue;
+    if (messages[i].contentType !== "reasoning") continue;
+    let j = i;
+    while (j + 1 < messages.length && messages[j + 1].contentType === "reasoning") {
+      j++;
+    }
+    const companion = messages[j + 1];
+    const hasCompanion = companion !== void 0 && companion.role === "assistant" && (companion.contentType === "text" || companion.contentType === "tool-call");
+    if (!hasCompanion) {
+      for (let k = i; k <= j; k++) drop.add(k);
+    } else if (prePrune && origIndex) {
+      for (let k = i; k <= j; k++) {
+        if (hasPrePruneReasoningGap(messages[k], companion, prePrune, origIndex)) {
+          drop.add(k);
+        }
+      }
+    }
+    i = j;
+  }
+  if (drop.size === 0) return messages;
+  return messages.filter((_, i) => !drop.has(i));
+}
+function asObj(v) {
+  return typeof v === "object" && v !== null ? v : void 0;
+}
+function isInlineDataUrl(u) {
+  return typeof u === "string" && /^data:[^;,]+(?:;base64)?,.+$/i.test(u);
+}
+var EPHEMERAL_QUERY_PARAM = /^(?:x-(?:amz|goog|ms|cf|r2|oss|azure|obs|cos|bce)-.*|(?:expires?|expiry|exp|ttl|signature|sig|session-token|security-token|token|auth))$/i;
+function looksEphemeralSignedUrl(ref) {
+  if (!/^https?:\/\//i.test(ref)) return false;
+  const q = ref.indexOf("?");
+  if (q === -1) return false;
+  for (const pair of ref.slice(q + 1).split("&")) {
+    const eq = pair.indexOf("=");
+    const name = eq === -1 ? pair : pair.slice(0, eq);
+    if (name !== "" && EPHEMERAL_QUERY_PARAM.test(name)) return true;
+  }
+  return false;
+}
+function pushRef(refs, ref) {
+  if (typeof ref !== "string" || ref.length === 0 || isInlineDataUrl(ref)) return;
+  if (looksEphemeralSignedUrl(ref)) return;
+  refs.push(ref);
+}
+function extractMediaRefs(message) {
+  var _a, _b;
+  const m = message;
+  const refs = [];
+  const roc = asObj(m.rawOpenaiContent);
+  if (roc) {
+    if (roc.type === "image_url") pushRef(refs, (_a = asObj(roc.image_url)) == null ? void 0 : _a.url);
+    else if (roc.type === "file") {
+      pushRef(refs, roc.file_id);
+      pushRef(refs, roc.url);
+    }
+  }
+  if (Array.isArray(m.rawOpenaiContentParts)) {
+    for (const p of m.rawOpenaiContentParts) {
+      const part = asObj(p);
+      if (!part) continue;
+      if (part.type === "image_url") pushRef(refs, (_b = asObj(part.image_url)) == null ? void 0 : _b.url);
+      else if (part.type === "file") {
+        pushRef(refs, part.file_id);
+        pushRef(refs, part.url);
+      }
+    }
+  }
+  const ab = asObj(m.rawAnthropicBlock);
+  if (ab) {
+    if (ab.type === "image") {
+      const source = asObj(ab.source);
+      if ((source == null ? void 0 : source.type) === "url") pushRef(refs, source.url);
+    } else if (ab.type === "tool_result" && Array.isArray(ab.content)) {
+      for (const b of ab.content) {
+        const blk = asObj(b);
+        if ((blk == null ? void 0 : blk.type) !== "image") continue;
+        const source = asObj(blk.source);
+        if ((source == null ? void 0 : source.type) === "url") pushRef(refs, source.url);
+      }
+    }
+  }
+  const item = asObj(m.rawResponsesItem);
+  if (item) {
+    const parts = [];
+    if (item.type === "input_image") parts.push(item);
+    for (const key of ["content", "output"]) {
+      const arr = item[key];
+      if (Array.isArray(arr))
+        for (const p of arr) {
+          const o = asObj(p);
+          if ((o == null ? void 0 : o.type) === "input_image") parts.push(o);
+        }
+    }
+    for (const p of parts) pushRef(refs, p.image_url);
+  }
+  if (Array.isArray(m.rawGoogleParts)) {
+    const walk = (parts) => {
+      var _a2;
+      for (const p of parts) {
+        const part = asObj(p);
+        if (!part) continue;
+        pushRef(refs, (_a2 = asObj(part.fileData)) == null ? void 0 : _a2.fileUri);
+        const fr = asObj(part.functionResponse);
+        if (fr && Array.isArray(fr.parts)) walk(fr.parts);
+      }
+    };
+    walk(m.rawGoogleParts);
+  }
+  return [...new Set(refs)];
+}
+function hasRefRecoverableMediaPayload(message) {
+  return extractMediaRefs(message).length > 0;
+}
+var MEDIA_REFS_MARKER = "MEDIA REFS (verbatim re-access handles \u2014 preserve when distilling):";
+function stripMediaRefsSection(summary) {
+  const lines = summary.split("\n");
+  const idx = lines.findIndex((l) => l.trim() === MEDIA_REFS_MARKER);
+  if (idx === -1) return summary;
+  let end = idx + 1;
+  while (end < lines.length && lines[end].startsWith("- ")) end++;
+  lines.splice(idx, end - idx);
+  return lines.join("\n");
+}
+function parseMediaRefsSection(summary) {
+  const lines = summary.split("\n");
+  const idx = lines.findIndex((l) => l.trim() === MEDIA_REFS_MARKER);
+  if (idx === -1) return [];
+  const out = [];
+  for (let i = idx + 1; i < lines.length && lines[i].startsWith("- "); i++)
+    out.push(lines[i].slice(2).trim());
+  return out;
+}
+function appendMediaRefsSection(summary, refs) {
+  if (refs.length === 0) return summary;
+  const base = stripMediaRefsSection(summary).replace(/\n+$/, "");
+  const section = `${MEDIA_REFS_MARKER}
+${refs.map((r) => `- ${r}`).join("\n")}`;
+  return base ? `${base}
+
+${section}` : section;
+}
+function collectFoldMediaRefs(directMessages, consumedBlocks) {
+  const seen = /* @__PURE__ */ new Set();
+  const refs = [];
+  const add = (r) => {
+    if (!seen.has(r)) {
+      seen.add(r);
+      refs.push(r);
+    }
+  };
+  for (const m of directMessages)
+    if (m) for (const r of extractMediaRefs(m)) add(r);
+  for (const b of consumedBlocks)
+    if (b) {
+      for (const r of parseMediaRefsSection(b.summary)) if (!looksEphemeralSignedUrl(r)) add(r);
+    }
+  return refs;
+}
+var ALWAYS_PROTECTED_TOOLS = ["compress", "acp_rule"];
+var FAILED_COMPRESS_RESULT_PREFIXES = [
+  "[Compression FAILED",
+  "[Compression refused",
+  "[Compression no-op"
+];
+function isCompressToolName(toolName, config) {
+  var _a;
+  if (!toolName) return false;
+  return toolName === "compress" || !!((_a = config == null ? void 0 : config.isCompressTool) == null ? void 0 : _a.call(config, toolName));
+}
+function isFailedCompressResult(msg, config) {
+  var _a;
+  const text = (_a = msg.text) != null ? _a : "";
+  return msg.contentType === "tool-result" && isCompressToolName(msg.toolName, config) && FAILED_COMPRESS_RESULT_PREFIXES.some((prefix) => text.startsWith(prefix));
+}
+function collectFailedCompressCallIds(messages, config) {
+  const ids = /* @__PURE__ */ new Set();
+  for (const m of messages) {
+    if (isFailedCompressResult(m, config) && m.toolCallId) ids.add(m.toolCallId);
+  }
+  return ids;
+}
+var COMPRESS_EXCHANGE_KEEP_RECENT = 3;
+function collectAgedCompressCallIds(messages, config, keepRecent = COMPRESS_EXCHANGE_KEEP_RECENT) {
+  const recent = [];
+  for (const m of messages) {
+    if (m.contentType === "tool-call" && m.toolCallId && isCompressToolName(m.toolName, config)) {
+      const at = recent.indexOf(m.toolCallId);
+      if (at >= 0) recent.splice(at, 1);
+      recent.push(m.toolCallId);
+      if (recent.length > Math.max(0, keepRecent)) recent.shift();
+    }
+  }
+  const aged = /* @__PURE__ */ new Set();
+  const keep = new Set(recent);
+  for (const m of messages) {
+    if (m.contentType !== "tool-call" || !m.toolCallId) continue;
+    if (!isCompressToolName(m.toolName, config)) continue;
+    if (!keep.has(m.toolCallId)) aged.add(m.toolCallId);
+  }
+  return aged;
+}
+var NEVER_PRESERVE_RECENT_TOOLS = [
+  "decompress",
+  "search_context",
+  "read",
+  "bash"
+];
+function isNeverPreserveRecent(msg, patterns, preservePatterns) {
+  if (msg.contentType !== "tool-call" && msg.contentType !== "tool-result") {
+    return false;
+  }
+  if (!msg.toolName) return false;
+  const base = patterns === void 0 ? NEVER_PRESERVE_RECENT_TOOLS : patterns;
+  const list = preservePatterns === void 0 || preservePatterns.length === 0 ? base : base.filter(
+    (tool) => !preservePatterns.some((p) => matchToolPattern(tool, p))
+  );
+  for (const pattern of list) {
+    if (matchToolPattern(msg.toolName, pattern)) return true;
+  }
+  return false;
+}
+function matchToolPattern(toolName, pattern) {
+  const name = toolName.toLowerCase();
+  const pat = pattern.toLowerCase();
+  if (pat.endsWith("*")) {
+    return name.startsWith(pat.slice(0, -1));
+  }
+  return name === pat;
+}
+var SKILL_MD_ANCHOR_RE = /([A-Za-z0-9][A-Za-z0-9._-]*)(?:\\\\|\\|\/)SKILL\.md/i;
+function isValidSkillName(name) {
+  return name.length > 0 && name.length <= 128 && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name);
+}
+function skillNameFromCallText(text) {
+  if (!text) return void 0;
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (e) {
+    return void 0;
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return void 0;
+  }
+  const args = parsed;
+  for (const key of ["skill", "name", "command"]) {
+    const value = args[key];
+    if (typeof value === "string" && isValidSkillName(value)) return value;
+  }
+  return void 0;
+}
+function toolPathOf(msg) {
+  var _a, _b, _c;
+  const toolName = (_a = msg.toolName) != null ? _a : "";
+  if (!toolName || msg.contentType !== "tool-call") return toolName;
+  if (toolName.toLowerCase() === "skill") {
+    const name = skillNameFromCallText(msg.text);
+    if (name) return `skill/${name}`;
+  }
+  const anchored = (_c = ((_b = msg.text) != null ? _b : "").match(SKILL_MD_ANCHOR_RE)) == null ? void 0 : _c[1];
+  if (anchored && isValidSkillName(anchored)) return `skill/${anchored}`;
+  return toolName;
+}
+function matchToolPath(path2, pattern) {
+  var _a, _b;
+  const patSegs = pattern.toLowerCase().split("/");
+  const patFirst = (_a = patSegs[0]) != null ? _a : "";
+  const pathFirst = (_b = path2.toLowerCase().split("/")[0]) != null ? _b : "";
+  if (patSegs.length === 1) {
+    return matchToolPattern(pathFirst, patFirst);
+  }
+  const pathSegs = path2.toLowerCase().split("/");
+  if (patSegs.length === 2 && patSegs[1] === "*") {
+    return matchToolPattern(pathFirst, patFirst);
+  }
+  return patSegs.length === pathSegs.length && patSegs.every((seg, i) => {
+    var _a2;
+    return matchToolPattern((_a2 = pathSegs[i]) != null ? _a2 : "", seg);
+  });
+}
+function matchToolMessagePattern(msg, pattern) {
+  var _a;
+  const toolName = (_a = msg.toolName) != null ? _a : "";
+  if (!toolName) return false;
+  return matchToolPath(toolPathOf(msg), pattern) || matchToolPattern(toolName, pattern);
+}
+function virtualToolPathOf(msg, config) {
+  var _a;
+  if (msg.contentType === "tool-call" || msg.contentType === "tool-result") {
+    return void 0;
+  }
+  return (_a = config.messagePathOf) == null ? void 0 : _a.call(config, msg);
+}
+function lastUserAnchor(messages, covered, config) {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const msg = messages[i];
+    if (msg.role !== "user") continue;
+    if (typeof msg.text === "string" && msg.text.startsWith(SUMMARY_HEADER)) continue;
+    if (covered.has(msg.id)) continue;
+    if (virtualToolPathOf(msg, config) !== void 0) continue;
+    return msg;
+  }
+  return void 0;
+}
+function isMessageProtected(msg, config, failedToolCallIds) {
+  var _a, _b;
+  if ((_a = config.isMessageProtected) == null ? void 0 : _a.call(config, msg)) return true;
+  if (isFailedCompressResult(msg, config) || msg.toolCallId !== void 0 && (failedToolCallIds == null ? void 0 : failedToolCallIds.has(msg.toolCallId)) === true) {
+    return false;
+  }
+  if (msg.contentType !== "tool-call" && msg.contentType !== "tool-result" || !msg.toolName) {
+    const virtualPath = virtualToolPathOf(msg, config);
+    if (virtualPath) {
+      for (const pattern of config.protectedTools) {
+        if (matchToolPath(virtualPath, pattern)) return true;
+      }
+    }
+    return false;
+  }
+  if (ALWAYS_PROTECTED_TOOLS.includes(msg.toolName)) {
+    return true;
+  }
+  for (const pattern of config.protectedTools) {
+    if (matchToolMessagePattern(msg, pattern)) return true;
+  }
+  if ((_b = config.isToolProtected) == null ? void 0 : _b.call(config, msg.toolName, msg.text)) return true;
+  return false;
+}
+function collectProtectedToolCallIds(messages, config) {
+  const ids = /* @__PURE__ */ new Set();
+  const failedCompressCallIds = collectFailedCompressCallIds(messages, config);
+  for (const m of messages) {
+    if (m.contentType === "tool-call" && m.toolCallId && isMessageProtected(m, config, failedCompressCallIds)) {
+      ids.add(m.toolCallId);
+    }
+  }
+  return ids;
+}
+function isMessageProtectedWithPairing(msg, config, protectedCallIds, failedToolCallIds) {
+  if (isMessageProtected(msg, config, failedToolCallIds)) return true;
+  if (msg.contentType === "tool-result" && msg.toolCallId && !isFailedCompressResult(msg, config) && // #4289: a failed compress result is never re-protected via pairing
+  protectedCallIds.has(msg.toolCallId)) {
+    return true;
+  }
+  return false;
+}
+function collectLatestProtected(messages, config) {
+  var _a;
+  const callIds = /* @__PURE__ */ new Set();
+  const msgIds = /* @__PURE__ */ new Set();
+  const patterns = (_a = config.protectedLatestTools) != null ? _a : [];
+  if (patterns.length === 0) return { callIds, msgIds };
+  for (const pattern of patterns) {
+    if (pattern.includes("/")) {
+      const lastByPath = /* @__PURE__ */ new Map();
+      for (const m of messages) {
+        if (m.contentType === "tool-call" && m.toolName) {
+          if (!matchToolMessagePattern(m, pattern)) continue;
+          lastByPath.set(toolPathOf(m), m);
+          continue;
+        }
+        const virtualPath = virtualToolPathOf(m, config);
+        if (virtualPath && matchToolPath(virtualPath, pattern)) {
+          lastByPath.set(virtualPath, m);
+        }
+      }
+      for (const last2 of lastByPath.values()) {
+        if (last2.toolCallId) callIds.add(last2.toolCallId);
+        else msgIds.add(last2.id);
+      }
+      continue;
+    }
+    let last;
+    for (const m of messages) {
+      if (m.contentType === "tool-call" && m.toolName) {
+        if (matchToolMessagePattern(m, pattern)) {
+          last = m;
+        }
+        continue;
+      }
+      const virtualPath = virtualToolPathOf(m, config);
+      if (virtualPath && matchToolPath(virtualPath, pattern)) {
+        last = m;
+      }
+    }
+    if (!last) continue;
+    if (last.toolCallId) callIds.add(last.toolCallId);
+    else msgIds.add(last.id);
+  }
+  return { callIds, msgIds };
+}
+function isMessageLatestProtected(msg, latest) {
+  if (latest.msgIds.has(msg.id)) return true;
+  if ((msg.contentType === "tool-call" || msg.contentType === "tool-result") && msg.toolCallId && latest.callIds.has(msg.toolCallId)) {
+    return true;
+  }
+  return false;
+}
+function hasMediaPayload(msg) {
+  var _a;
+  const m = msg;
+  if (typeof m.imageBase64 === "string" && m.imageBase64.length > 0)
+    return true;
+  if (m.rawOpenaiContent != null) return true;
+  if (Array.isArray(m.rawOpenaiContentParts) && m.rawOpenaiContentParts.length > 0)
+    return true;
+  const ab = m.rawAnthropicBlock;
+  if (isObjWith(ab, "type", "image")) return true;
+  if (isObjWith(ab, "type", "tool_result")) {
+    const content = ab.content;
+    if (Array.isArray(content))
+      return content.some((p) => !isObjWith(p, "type", "text"));
+  }
+  const abType = (_a = asObj2(ab)) == null ? void 0 : _a.type;
+  if (typeof abType === "string" && abType !== "image" && abType !== "tool_result" && abType !== "redacted_thinking")
+    return true;
+  const item = m.rawResponsesItem;
+  if (isObjWith(item, "type", "input_image")) return true;
+  if (item && typeof item === "object") {
+    const content = item.content;
+    if (Array.isArray(content)) {
+      return content.some((p) => isObjWith(p, "type", "input_image"));
+    }
+  }
+  return false;
+}
+function hasUnrecoverableMediaPayload(msg) {
+  var _a, _b, _c, _d;
+  const m = msg;
+  if (m.rawAnthropicMessage != null)
+    return !isPlainTextSystemMessage(m.rawAnthropicMessage);
+  if (m.rawOpenaiMessage != null)
+    return !isPlainTextSystemMessage(m.rawOpenaiMessage);
+  if (m.role === "system" && m.rawResponsesItem != null)
+    return !isPlainTextResponsesSystemItem(m.rawResponsesItem);
+  const roc = m.rawOpenaiContent;
+  if (roc != null) {
+    const part = asObj2(roc);
+    const url = (part == null ? void 0 : part.type) === "image_url" ? (_a = asObj2(part.image_url)) == null ? void 0 : _a.url : void 0;
+    if (!isInlineDataUrl2(url)) return !hasRefRecoverableMediaPayload(msg);
+  }
+  if (Array.isArray(m.rawOpenaiContentParts)) {
+    for (const p of m.rawOpenaiContentParts) {
+      const part = asObj2(p);
+      const url = (part == null ? void 0 : part.type) === "image_url" ? (_b = asObj2(part.image_url)) == null ? void 0 : _b.url : void 0;
+      if (!isInlineDataUrl2(url)) return !hasRefRecoverableMediaPayload(msg);
+    }
+  }
+  const ab = asObj2(m.rawAnthropicBlock);
+  if (ab) {
+    if (ab.type === "image" && !anthropicSourceArchivable(asObj2(ab.source)))
+      return !hasRefRecoverableMediaPayload(msg);
+    if (ab.type === "tool_result") {
+      const content = ab.content;
+      if (Array.isArray(content)) {
+        for (const b of content) {
+          const blk = asObj2(b);
+          if (!blk || blk.type === "text") continue;
+          if (blk.type === "image") {
+            if (!anthropicSourceArchivable(asObj2(blk.source)))
+              return !hasRefRecoverableMediaPayload(msg);
+            continue;
+          }
+          return true;
+        }
+      }
+    }
+    if (typeof ab.type === "string" && ab.type !== "image" && ab.type !== "tool_result" && ab.type !== "redacted_thinking")
+      return true;
+  }
+  const item = asObj2(m.rawResponsesItem);
+  if (item) {
+    const parts = [];
+    if (item.type === "input_image") parts.push(item);
+    for (const key of ["content", "output"]) {
+      const arr = item[key];
+      if (Array.isArray(arr)) {
+        for (const p of arr) if (((_c = asObj2(p)) == null ? void 0 : _c.type) === "input_image") parts.push(p);
+      }
+    }
+    for (const p of parts) {
+      if (!isInlineDataUrl2((_d = asObj2(p)) == null ? void 0 : _d.image_url))
+        return !hasRefRecoverableMediaPayload(msg);
+    }
+  }
+  if (Array.isArray(m.rawGoogleParts)) {
+    for (const p of m.rawGoogleParts) {
+      const part = asObj2(p);
+      if (!part) continue;
+      if (part.fileData != null || part.videoMetadata != null)
+        return !hasRefRecoverableMediaPayload(msg);
+      const fr = asObj2(part.functionResponse);
+      if (fr && Array.isArray(fr.parts)) {
+        for (const np of fr.parts) {
+          const sub = asObj2(np);
+          if (sub && (sub.fileData != null || sub.videoMetadata != null))
+            return !hasRefRecoverableMediaPayload(msg);
+        }
+      }
+    }
+  }
+  return false;
+}
+function anthropicSourceArchivable(source) {
+  if (!source) return false;
+  if (source.type === "base64") return typeof source.data === "string";
+  if (source.type === "url") return isInlineDataUrl2(source.url);
+  return false;
+}
+function isPlainTextSystemMessage(raw) {
+  const m = asObj2(raw);
+  if (!m || Object.keys(m).some((k) => k !== "role" && k !== "content"))
+    return false;
+  if (typeof m.content === "string") return true;
+  return Array.isArray(m.content) && m.content.length > 0 && m.content.every((b) => {
+    const o = asObj2(b);
+    return (o == null ? void 0 : o.type) === "text" && Object.keys(o).every(
+      (k) => k === "type" || k === "text" || k === "cache_control"
+    );
+  });
+}
+function isPlainTextResponsesSystemItem(raw) {
+  const m = asObj2(raw);
+  if (!m || Object.keys(m).some(
+    (k) => k !== "type" && k !== "role" && k !== "content"
+  ))
+    return false;
+  if (typeof m.content === "string") return true;
+  return Array.isArray(m.content) && m.content.length > 0 && m.content.every((b) => {
+    const o = asObj2(b);
+    return o != null && (o.type === "input_text" || o.type === "output_text") && typeof o.text === "string" && Object.keys(o).every((k) => k === "type" || k === "text");
+  });
+}
+function asObj2(v) {
+  return typeof v === "object" && v !== null ? v : void 0;
+}
+function isInlineDataUrl2(u) {
+  return typeof u === "string" && /^data:[^;,]+(?:;base64)?,.+$/i.test(u);
+}
+function isObjWith(v, key, value) {
+  return typeof v === "object" && v !== null && v[key] === value;
+}
+
+// tmp/bc/billion-context-master/kernel/dist/index.js
 var import_crypto = require("crypto");
 var import_path = require("path");
 var import_fs = require("fs");
@@ -1866,6 +1914,18 @@ var CONTENT_HASH_ROOT = /^h_([0-9a-f]{16})(?:_\d+)?(?:#.*)?$/;
 function clusterRoot(id) {
   const m = CONTENT_HASH_ROOT.exec(id);
   return m ? `h_${m[1]}` : null;
+}
+function reasoningCompanionWillBePruned(messages, index, coveredBases, prior) {
+  let j = index;
+  while (j + 1 < messages.length && messages[j + 1].contentType === "reasoning") {
+    j++;
+  }
+  const companion = messages[j + 1];
+  if (companion === void 0 || companion.role !== "assistant" || companion.contentType !== "text" && companion.contentType !== "tool-call") {
+    return true;
+  }
+  if (!coveredBases.has(baseIdOf(companion.id))) return false;
+  return prior.has(companion.id) || clusterRoot(companion.id) === null;
 }
 function remintCoveredLiveIds(messages, state) {
   const coveredBases = /* @__PURE__ */ new Set();
@@ -1904,6 +1964,9 @@ function remintCoveredLiveIds(messages, state) {
       const exactCoveredInactive = inactiveBases.has(baseIdOf(id));
       if (prior.has(id)) continue;
       if (!exactCovered && !(exactCoveredInactive && rootContinues)) continue;
+      if (messages[i].contentType === "reasoning" && reasoningCompanionWillBePruned(messages, i, coveredBases, prior)) {
+        continue;
+      }
       while (coveredBases.has(`${root}_${k}`) || inactiveBases.has(`${root}_${k}`) || liveIds.has(`${root}_${k}`) || prior.has(`${root}_${k}`))
         k++;
       const hash = id.indexOf("#");
@@ -2015,6 +2078,10 @@ function syncBlocks(messages, state) {
       block.active = false;
       continue;
     }
+    if (block.retired) {
+      block.active = true;
+      continue;
+    }
     block.active = true;
     const stillPresent = block.effectiveMessageIds.some((id) => presentBases.has(baseIdOf(id))) || presentIds.has(summaryMessageId(block.blockId)) || blockSeqPresent(block, messages);
     if (!stillPresent) {
@@ -2071,10 +2138,6 @@ function defaultConfig(modelContextLimit, overrides = {}) {
       contextThresholdPct: 0,
       excludeTools: []
     },
-    crush: {
-      enabled: false,
-      minReduction: 0.1
-    },
     ccr: {
       enabled: false,
       toolName: "acp_retrieve",
@@ -2089,7 +2152,6 @@ function defaultConfig(modelContextLimit, overrides = {}) {
     truncate: __spreadValues(__spreadValues({}, base.truncate), overrides.truncate),
     compress: __spreadValues(__spreadValues({}, base.compress), overrides.compress),
     absorb: overrides.absorb ? __spreadValues(__spreadValues({}, base.absorb), overrides.absorb) : base.absorb,
-    crush: overrides.crush ? __spreadValues(__spreadValues({}, base.crush), overrides.crush) : base.crush,
     ccr: overrides.ccr ? __spreadValues(__spreadValues({}, base.ccr), overrides.ccr) : base.ccr
   });
 }
@@ -2156,27 +2218,6 @@ function validateConfig(config) {
     }
     if (config.rules.maxRuleChars !== void 0 && (!Number.isFinite(config.rules.maxRuleChars) || config.rules.maxRuleChars < 1)) {
       errors.push("rules.maxRuleChars must be >= 1");
-    }
-  }
-  if (config.crush) {
-    if (!Number.isFinite(config.crush.minReduction) || config.crush.minReduction <= 0 || config.crush.minReduction > 1) {
-      errors.push("crush.minReduction must be in (0, 1]");
-    }
-    if (config.crush.strategies) {
-      for (const [id, ov] of Object.entries(config.crush.strategies)) {
-        if (!ov || typeof ov !== "object" || Array.isArray(ov)) {
-          errors.push(`crush.strategies.${id} must be an object`);
-          continue;
-        }
-        if (ov.enabled !== void 0 && typeof ov.enabled !== "boolean") {
-          errors.push(`crush.strategies.${id}.enabled must be a boolean`);
-        }
-        if (ov.excludeTools !== void 0 && (!Array.isArray(ov.excludeTools) || ov.excludeTools.some((t) => typeof t !== "string"))) {
-          errors.push(
-            `crush.strategies.${id}.excludeTools must be a string array`
-          );
-        }
-      }
     }
   }
   if (config.ccr) {
@@ -2252,6 +2293,9 @@ var DECOMPRESS_TOOL_NAME = "decompress";
 var SEARCH_CONTEXT_TOOL_NAME = "search_context";
 var ACP_STATUS_TOOL_NAME = "acp_status";
 var ACP_CACHE_TOOL_NAME = "acp_cache";
+var ACP_RETIRE_TOOL_NAME = "acp_retire";
+var ACP_RESTORE_TOOL_NAME = "acp_restore";
+var ACP_REWRITE_TOOL_NAME = "acp_rewrite";
 var ABSORB_TOOL_NAME = "absorb";
 var ACP_TEXT_OPEN = "<acp_compress>";
 var ACP_TEXT_CLOSE = "</acp_compress>";
@@ -2266,13 +2310,13 @@ var COMPRESS_PARAMETERS = {
   properties: {
     content: {
       type: "string",
-      description: `ONE plain string holding ALL ranges to compress \u2014 each block starts with its 'm00150\u2013m00220 optional topic' header line followed by that block's summary markdown (a valid JSON string: internal quotes \\" and newlines \\n; a JSON-encoded array as that string is also accepted). Batch multiple ranges into ONE call \u2014 do not split into one call per range.`
+      description: "ONE plain string holding ALL ranges to compress \u2014 each block starts with its 'm00150\u2013m00220 optional topic' header line followed by that block's summary markdown. Batch multiple ranges into ONE call \u2014 do not split into one call per range."
     }
   }
 };
 var COMPRESS_TOOL = {
   name: COMPRESS_TOOL_NAME,
-  description: `Replace consumed conversation ranges with self-contained summaries you write, identified by their refs. content = ONE plain string holding ALL ranges \u2014 each block starts with its 'm00150\u2013m00220 optional topic' header line followed by that block's summary (a valid JSON string \u2014 internal quotes \\", newlines \\n; a JSON-encoded array as that string is also accepted for gateways that stringify arrays). Batch multiple ranges into ONE call \u2014 do not split into one call per range. Use when content is genuinely consumed.`,
+  description: "Replace consumed conversation ranges with self-contained summaries you write, identified by their refs. content = ONE plain string holding ALL ranges \u2014 each block starts with its 'm00150\u2013m00220 optional topic' header line followed by that block's summary. Batch multiple ranges into ONE call \u2014 do not split into one call per range. Use when content is genuinely consumed.",
   input_schema: COMPRESS_PARAMETERS
 };
 function parseCompressInput(input, callId, onWarn) {
@@ -2338,6 +2382,15 @@ Addressable messages in the conversation are annotated with a <acp tokens="2.1K"
 var TEXT_ACP_TAGS_TIMESTAMPED = `ACP TAGS
 
 Addressable messages in the conversation are annotated with a <acp tokens="2.1K" type="tool:bash" time="2026-10-30 09:02:11">m00175</acp> tag showing its reference ID, approximate token size, content type, and local time of occurrence (yyyy-mm-dd hh:mm:ss). Ordering: smaller ref number = earlier message; smaller time = earlier message. These tags are system metadata. NEVER echo these history tags. Use only the ref ID (e.g. m00005), never the XML wrapper.`;
+var WHEN_NOT_TO_COMPRESS = `WHEN NOT TO COMPRESS
+
+All compression serves the primary task \u2014 never the other way around: a fold costs a summary that must carry the range forward, so a range still doing work is not worth folding.
+
+- Mid-task, do not compress on your own initiative. While you are actively in the current step \u2014 the file you just edited, the error you just hit, the decision you are making \u2014 the range you are working from stays visible. A summary you decompress back minutes later saved nothing.
+- A nudge mid-task is judged by its voice, not obeyed blindly. An emergency nudge (context limit reached) means compress now \u2014 but still in task order: consumed tool outputs first, never what the current step is reading. A routine nudge is advisory: if the task is still running, either do nothing or partially compress \u2014 fold only the consumed part of a range and leave the live part; unconsumed ranges reappear in later nudges.
+- While discussing with the user, do not fold the discussion. A proposal, design debate, or requirement exchange is live content, not content already consumed. If a message in the range must stay verbatim (intent, constraints, acceptance criteria), exclude it from the range instead of compressing it.
+- Compress is not a closing ritual. Finishing a sub-task, answering the user, or ending a turn is not a reason to compress "to tidy up". Compress because the content was consumed by what comes next \u2014 otherwise the next step re-reads through the summary instead of the original.
+- Never compress tiny content. A range that would save only a few hundred tokens does not earn a compress call \u2014 the summary and the call cost more attention than it saves (the machinery already ignores ranges under 200 tokens; don't volunteer to fold what the nudges won't recommend).`;
 var FUNCTION_PROMPT_SECTIONS = [
   ["acpTags", FUNCTION_ACP_TAGS_DEFAULT],
   [
@@ -2346,7 +2399,7 @@ var FUNCTION_PROMPT_SECTIONS = [
 
 You have four context-management tools:
 
-- compress \u2014 Replace consumed conversation ranges with self-contained summaries you write. ONE call carries EVERY range: compress({ content: "m00150\u2013m00220 Auth\\nsummary\u2026\\nm00300\u2013m00350 Deploy\\nsummary\u2026" }) \u2014 one plain string, one block per range, each block starting with its 'mNNNNN\u2013mNNNNN optional topic' header line followed by that block's summary (a valid JSON string: \\" and \\n). A single range is the same shape with one block. Never split a batch into one call per range.
+- compress \u2014 Replace consumed conversation ranges with self-contained summaries you write. ONE call carries EVERY range: compress({ content: "m00150\u2013m00220 Auth\\nsummary\u2026\\nm00300\u2013m00350 Deploy\\nsummary\u2026" }) \u2014 one plain string, one block per range, each block starting with its 'mNNNNN\u2013mNNNNN optional topic' header line followed by that block's summary. A single range is the same shape with one block. Never split a batch into one call per range.
 - decompress \u2014 Restore a previously compressed block's content. By default restores one tier up (T2\u2192T1 summaries, not raw messages); a leaf block has no lower tier, so the default already returns its content. Use full: true to restore all the way to original messages. Use toFile to write to file instead of inflating context. Example: decompress({ blockId: "b5" }) or decompress({ blockId: "b5", toFile: "path" }) or decompress({ blockId: "b5", full: true }).
 - search_context \u2014 Search stored compressed-block summaries and folded-away originals by keyword \u2014 NOT your currently visible messages. Use BEFORE decompressing to find the right block. Example: search_context({ query: "auth token refresh" }).
 - acp_status \u2014 Context status with compressible ranges. No args = overview + ranges. Use to find what to compress next.
@@ -2368,6 +2421,7 @@ function buildCompressSystemPrompt(prompts = defaultPrompts, sections) {
   return applySectionOverrides(
     [
       ["philosophy", prompts.compressPhilosophy],
+      ["whenNotToCompress", WHEN_NOT_TO_COMPRESS],
       ["howToCompress", prompts.howToCompressRules],
       ...FUNCTION_PROMPT_SECTIONS
     ],
@@ -2421,6 +2475,7 @@ function buildCompressTextSystemPrompt(prompts = defaultPrompts, sections) {
     ...applySectionOverrides(
       [
         ["philosophy", prompts.compressPhilosophy],
+        ["whenNotToCompress", WHEN_NOT_TO_COMPRESS],
         ["howToCompress", prompts.howToCompressRules],
         ...TEXT_PROMPT_SECTIONS
       ],
@@ -2468,12 +2523,24 @@ function buildCompressHybridSystemPrompt(prompts = defaultPrompts, sections) {
     ...applySectionOverrides(
       [
         ["philosophy", prompts.compressPhilosophy],
+        ["whenNotToCompress", WHEN_NOT_TO_COMPRESS],
         ["howToCompress", prompts.howToCompressRules],
         ...HYBRID_PROMPT_SECTIONS
       ],
       sections
     )
   ].join("\n\n");
+}
+function buildBlockOpsSystemPrompt(lane) {
+  if (lane === "hybrid") {
+    return `You also have these block-management function tools:
+- acp_retire / acp_restore \u2014 move blocks out of (back into) the resident view without losing them. Arguments: {"blockId":"b5"} or {"ids":["b3","b7"]}.
+- acp_rewrite \u2014 replace a block's stored summary with shorter supplied text (no re-compression; originals untouched). Arguments: {"blockId":"b5","summary":"..."} or {"items":[{"blockId":"b5","summary":"..."}]}.`;
+  }
+  return `BLOCK-LIFECYCLE MANAGEMENT (acp_retire / acp_restore / acp_rewrite)
+
+- acp_retire / acp_restore \u2014 Move compressed blocks out of (back into) the resident view without losing them: acp_retire({ blockId }) or acp_retire({ ids: ["b3","b7"] }) stops injecting those blocks' summaries every turn (decompress/search_context still work; acp_status lists them under RETIRED BLOCKS); acp_restore({ blockId }) puts them back. Use for old material that no longer needs to be resident.
+- acp_rewrite \u2014 Replace a block's stored summary with shorter text you write: acp_rewrite({ blockId: "b5", summary: "..." }) or batch via items:[{blockId,summary}]. No re-compression; the previous summary stays available one step deep for rollback and the originals are untouched.`;
 }
 var DECOMPRESS_TOOL_OPENAI = {
   type: "function",
@@ -2524,7 +2591,7 @@ var ACP_STATUS_PARAMETERS = {
     },
     view: {
       type: "string",
-      description: '"messages" for a per-message listing; "ranges" is the default'
+      description: '"ranges" (default) for the compressible-ranges listing; "messages" for a per-message drill-down'
     },
     tool: {
       type: "string",
@@ -2541,6 +2608,10 @@ var ACP_STATUS_PARAMETERS = {
     archiveDetail: {
       type: "boolean",
       description: "List pre-compaction archived blocks per-id instead of grouped by reason"
+    },
+    protectedMass: {
+      type: "boolean",
+      description: "Off by default. Adds the PROTECTED MASS attribution line: token mass metered into usage but reachable by no compress offer (hard protection + the protected recent window). It explains, it does not offer work \u2014 pass it when asked where the uncompressible mass is."
     }
   }
 };
@@ -2548,7 +2619,7 @@ var ACP_STATUS_TOOL_OPENAI = {
   type: "function",
   function: {
     name: ACP_STATUS_TOOL_NAME,
-    description: "Show context usage and compressible ranges. No args = overview; pass scope/view/tool/sort/limit/archiveDetail for targeted listings.",
+    description: "Show context usage and compressible ranges. No args = overview; pass scope/view/tool/sort/limit/archiveDetail for targeted listings; protectedMass:true adds the attribution-only protected-mass line (off by default).",
     parameters: ACP_STATUS_PARAMETERS
   }
 };
@@ -2568,6 +2639,72 @@ var ACP_CACHE_TOOL_OPENAI = {
         }
       }
     }
+  }
+};
+var BLOCK_IDS_PARAMETERS = {
+  type: "object",
+  properties: {
+    blockId: {
+      type: "string",
+      description: "One block id (e.g. b5)"
+    },
+    ids: {
+      type: "array",
+      items: { type: "string" },
+      description: 'Several block ids in one call (e.g. ["b3", "b7"])'
+    }
+  }
+};
+var ACP_RETIRE_DESCRIPTION = "Retire compressed block(s): their summaries stop being injected into the resident view every turn, freeing that context mass, while decompress/search_context keep working on them and acp_status lists them under RETIRED BLOCKS. Use for old material you no longer need resident. Roll back with acp_restore.";
+var ACP_RESTORE_DESCRIPTION = "Restore retired compression block(s) to the resident view: their summaries re-enter context from the next rebuild. No effect on blocks that are not retired.";
+var ACP_REWRITE_DESCRIPTION = "Replace a compressed block's stored summary with shorter text you supply \u2014 no re-compression, no regeneration. The previous summary is kept one step deep for rollback; the block's original messages are untouched (decompress still returns them). Pass blockId+summary for one block, or items:[{blockId,summary}] for a batch.";
+var ACP_REWRITE_PARAMETERS = {
+  type: "object",
+  properties: {
+    blockId: {
+      type: "string",
+      description: "Block id to rewrite (e.g. b5) \u2014 single-block form"
+    },
+    summary: {
+      type: "string",
+      description: "The replacement summary text \u2014 single-block form"
+    },
+    items: {
+      type: "array",
+      description: "Batch form: several rewrites in one call",
+      items: {
+        type: "object",
+        properties: {
+          blockId: { type: "string", description: "Block id (e.g. b5)" },
+          summary: { type: "string", description: "Replacement summary text" }
+        },
+        required: ["blockId", "summary"]
+      }
+    }
+  }
+};
+var ACP_RETIRE_TOOL_OPENAI = {
+  type: "function",
+  function: {
+    name: ACP_RETIRE_TOOL_NAME,
+    description: ACP_RETIRE_DESCRIPTION,
+    parameters: BLOCK_IDS_PARAMETERS
+  }
+};
+var ACP_RESTORE_TOOL_OPENAI = {
+  type: "function",
+  function: {
+    name: ACP_RESTORE_TOOL_NAME,
+    description: ACP_RESTORE_DESCRIPTION,
+    parameters: BLOCK_IDS_PARAMETERS
+  }
+};
+var ACP_REWRITE_TOOL_OPENAI = {
+  type: "function",
+  function: {
+    name: ACP_REWRITE_TOOL_NAME,
+    description: ACP_REWRITE_DESCRIPTION,
+    parameters: ACP_REWRITE_PARAMETERS
   }
 };
 var ACP_TOOLS_OPENAI = [
@@ -2596,6 +2733,21 @@ var ACP_CACHE_TOOL = {
   name: ACP_CACHE_TOOL_NAME,
   description: ACP_CACHE_TOOL_DESCRIPTION,
   input_schema: ACP_CACHE_TOOL_OPENAI.function.parameters
+};
+var ACP_RETIRE_TOOL = {
+  name: ACP_RETIRE_TOOL_NAME,
+  description: ACP_RETIRE_DESCRIPTION,
+  input_schema: BLOCK_IDS_PARAMETERS
+};
+var ACP_RESTORE_TOOL = {
+  name: ACP_RESTORE_TOOL_NAME,
+  description: ACP_RESTORE_DESCRIPTION,
+  input_schema: BLOCK_IDS_PARAMETERS
+};
+var ACP_REWRITE_TOOL = {
+  name: ACP_REWRITE_TOOL_NAME,
+  description: ACP_REWRITE_DESCRIPTION,
+  input_schema: ACP_REWRITE_PARAMETERS
 };
 var ACP_TOOLS_ANTHROPIC = [
   COMPRESS_TOOL,
@@ -2634,6 +2786,24 @@ var ACP_CACHE_TOOL_RESPONSES = {
   description: ACP_CACHE_TOOL_DESCRIPTION,
   parameters: ACP_CACHE_TOOL_OPENAI.function.parameters
 };
+var ACP_RETIRE_TOOL_RESPONSES = {
+  type: "function",
+  name: ACP_RETIRE_TOOL_NAME,
+  description: ACP_RETIRE_DESCRIPTION,
+  parameters: BLOCK_IDS_PARAMETERS
+};
+var ACP_RESTORE_TOOL_RESPONSES = {
+  type: "function",
+  name: ACP_RESTORE_TOOL_NAME,
+  description: ACP_RESTORE_DESCRIPTION,
+  parameters: BLOCK_IDS_PARAMETERS
+};
+var ACP_REWRITE_TOOL_RESPONSES = {
+  type: "function",
+  name: ACP_REWRITE_TOOL_NAME,
+  description: ACP_REWRITE_DESCRIPTION,
+  parameters: ACP_REWRITE_PARAMETERS
+};
 var ACP_TOOLS_RESPONSES = [
   COMPRESS_TOOL_RESPONSES,
   DECOMPRESS_TOOL_RESPONSES,
@@ -2654,9 +2824,17 @@ var ACP_TOOL_NAMES = /* @__PURE__ */ new Set([
   ACP_STATUS_TOOL_NAME,
   ACP_CACHE_TOOL_NAME
 ]);
+var BLOCK_OP_TOOL_NAMES = /* @__PURE__ */ new Set([
+  ACP_RETIRE_TOOL_NAME,
+  ACP_RESTORE_TOOL_NAME,
+  ACP_REWRITE_TOOL_NAME
+]);
 var ACP_MUTATING_TOOLS = /* @__PURE__ */ new Set([
   COMPRESS_TOOL_NAME,
-  DECOMPRESS_TOOL_NAME
+  DECOMPRESS_TOOL_NAME,
+  ACP_RETIRE_TOOL_NAME,
+  ACP_RESTORE_TOOL_NAME,
+  ACP_REWRITE_TOOL_NAME
 ]);
 var ACP_READONLY_TOOLS = /* @__PURE__ */ new Set([
   SEARCH_CONTEXT_TOOL_NAME,
@@ -2715,6 +2893,21 @@ var ACP_CACHE_TOOL_GOOGLE = {
   name: ACP_CACHE_TOOL_NAME,
   description: ACP_CACHE_TOOL_DESCRIPTION,
   parameters: ACP_CACHE_TOOL_OPENAI.function.parameters
+};
+var ACP_RETIRE_TOOL_GOOGLE = {
+  name: ACP_RETIRE_TOOL_NAME,
+  description: ACP_RETIRE_DESCRIPTION,
+  parameters: BLOCK_IDS_PARAMETERS
+};
+var ACP_RESTORE_TOOL_GOOGLE = {
+  name: ACP_RESTORE_TOOL_NAME,
+  description: ACP_RESTORE_DESCRIPTION,
+  parameters: BLOCK_IDS_PARAMETERS
+};
+var ACP_REWRITE_TOOL_GOOGLE = {
+  name: ACP_REWRITE_TOOL_NAME,
+  description: ACP_REWRITE_DESCRIPTION,
+  parameters: ACP_REWRITE_PARAMETERS
 };
 var ACP_TOOLS_GOOGLE = [
   COMPRESS_TOOL_GOOGLE,
@@ -3060,7 +3253,7 @@ function storeLargeResults(input) {
     if (placeholder && (!ref || placeholder.ref === ref)) return message;
     if (!message.toolCallId) return message;
     const toolName = message.toolName;
-    if (toolName && (ACP_TOOL_NAMES.has(toolName) || toolName === cfg.toolName)) {
+    if (toolName && (ACP_TOOL_NAMES.has(toolName) || BLOCK_OP_TOOL_NAMES.has(toolName) || toolName === cfg.toolName)) {
       return message;
     }
     if (toolName && cfg.excludeTools.some((pattern) => matchToolPattern(toolName, pattern))) {
@@ -3249,6 +3442,8 @@ function resolveBoundaries(input) {
   if (endAnchor.snapped) snappedBoundaries.push(endAnchor.snapped);
   let startIndex = startAnchor.index;
   let endIndex = endAnchor.index;
+  const effectiveStartRef = startAnchor.clampedRef;
+  const effectiveEndRef = endAnchor.clampedRef;
   let reversedNote;
   if (startIndex > endIndex) {
     [startIndex, endIndex] = [endIndex, startIndex];
@@ -3280,7 +3475,9 @@ function resolveBoundaries(input) {
     boundaryKind,
     protectedGaps,
     snappedBoundaries,
-    reversedNote
+    reversedNote,
+    effectiveStartRef,
+    effectiveEndRef
   };
 }
 function resolveAnchorIndex(boundary, state, indexByMessageId, endpoint) {
@@ -3299,7 +3496,7 @@ function resolveAnchorIndex(boundary, state, indexByMessageId, endpoint) {
         );
         if (neighbor !== null) {
           return {
-            index: neighbor,
+            index: neighbor.index,
             snapped: `${label}="${boundary.raw}" no longer backs any visible message (its content was pruned or removed by the client) \u2014 anchored to the nearest visible message instead, so the range folds slightly less than requested.`
           };
         }
@@ -3320,8 +3517,9 @@ function resolveAnchorIndex(boundary, state, indexByMessageId, endpoint) {
           );
           if (neighbor !== null) {
             return {
-              index: neighbor,
-              snapped: `${label}="${boundary.raw}" is above this session's highest allocated ref (${highest > 0 ? formatPaddedRef(highest) : "none"}) \u2014 clamped to it (refs are minted in order and never pre-allocated, so higher numbers do not exist yet). The range folds up to the last visible message.`
+              index: neighbor.index,
+              snapped: `${label}="${boundary.raw}" is above this session's highest allocated ref (${highest > 0 ? formatPaddedRef(highest) : "none"}) \u2014 clamped to it (refs are minted in order and never pre-allocated, so higher numbers do not exist yet); the fold lands at ${neighbor.ref}, the last visible message at or below the frontier.`,
+              clampedRef: neighbor.ref
             };
           }
         }
@@ -3358,7 +3556,7 @@ function resolveAnchorIndex(boundary, state, indexByMessageId, endpoint) {
       if (neighbor !== null) {
         const dir = endpoint === "start" ? "the next visible message after it" : "the previous visible message before it";
         return {
-          index: neighbor,
+          index: neighbor.index,
           snapped: `${label}="${boundary.raw}" is a hidden orphan compress call (no matching block) \u2014 snapped to ${dir} instead.`
         };
       }
@@ -3445,24 +3643,22 @@ function inheritedContentIds(state, block) {
   return ids;
 }
 function snapToNeighborVisible(state, indexByMessageId, refNumber2, endpoint) {
-  let bestIndex = null;
+  let best = null;
   let bestRef = null;
   for (const [rawId, index] of indexByMessageId) {
     const refText = state.messageRefs.byRaw[rawId];
     if (!refText || refText === BLOCKED_REF) continue;
     const ref = refToIndex(refText);
     if (ref === null) continue;
-    if (endpoint === "start") {
-      if (ref > refNumber2 && (bestRef === null || ref < bestRef)) {
-        bestRef = ref;
-        bestIndex = index;
-      }
-    } else if (ref < refNumber2 && (bestRef === null || ref > bestRef)) {
+    const inFrontier = endpoint === "start" ? ref > refNumber2 : ref < refNumber2;
+    if (!inFrontier) continue;
+    const better = bestRef === null || (endpoint === "start" ? ref < bestRef : ref > bestRef);
+    if (better) {
       bestRef = ref;
-      bestIndex = index;
+      best = { index, ref: refText };
     }
   }
-  return bestIndex;
+  return best;
 }
 function formatPaddedRef(index) {
   return `m${String(index).padStart(5, "0")}`;
@@ -3591,40 +3787,662 @@ function truncateLargeToolOutputs(messages, tokenCount, config, countTokens, opt
     truncatedIds
   };
 }
+function parseCompressArgs(input, opts) {
+  const callId = opts == null ? void 0 : opts.callId;
+  const diag = {
+    ok: false,
+    kind: "ok",
+    invalidItems: 0
+  };
+  if (input === null || input === void 0) {
+    diag.kind = "empty-input";
+    return finish([], diag);
+  }
+  if (typeof input === "string") {
+    return parseStringInput(input, callId, diag);
+  }
+  if (typeof input !== "object" || Array.isArray(input)) {
+    diag.kind = "not-object";
+    return finish([], diag);
+  }
+  return parseObjectValue(input, callId, diag);
+}
+function parseStringInput(raw, callId, diag) {
+  diag.rawPrefix = clampPrefix(raw, 800);
+  diag.length = raw.length;
+  const cleaned = stripFence(raw.trim());
+  const first = parseStringCore(cleaned, callId, diag);
+  if (first.ranges.length === 0 || first.diagnostics.invalidItems > 0) {
+    const normalized = normalizeSingleQuotes(cleaned);
+    if (normalized !== void 0) {
+      const retryDiag = {
+        ok: false,
+        kind: "ok",
+        invalidItems: 0
+      };
+      retryDiag.rawPrefix = diag.rawPrefix;
+      retryDiag.length = diag.length;
+      const retry = parseStringCore(normalized, callId, retryDiag);
+      if (retry.ranges.length > first.ranges.length) {
+        retryDiag.quoteSalvage = true;
+        return retry;
+      }
+    }
+  }
+  return first;
+}
+function parseStringCore(cleaned, callId, diag) {
+  if (cleaned === "") {
+    diag.kind = "empty-input";
+    return finish([], diag);
+  }
+  let value = tryParseLenient(cleaned);
+  if (typeof value === "string") {
+    const inner = tryParseLenient(stripFence(value));
+    if (inner !== void 0) value = inner;
+  }
+  if (value !== null && typeof value === "object" && !Array.isArray(value)) {
+    return parseObjectValue(value, callId, diag);
+  }
+  if (value !== void 0) {
+    diag.kind = "not-object";
+    return finish([], diag);
+  }
+  const entries = salvageContentEntries(cleaned);
+  return finishSalvage(entries, callId, diag, looksTruncated(cleaned));
+}
+function parseObjectValue(value, callId, diag) {
+  diag.keys = Object.keys(value);
+  const content = value["content"];
+  if (content === void 0) {
+    const single = validateEntry(value, callId);
+    if ("range" in single) {
+      diag.kind = "ok";
+      return finish([single.range], diag);
+    }
+    diag.kind = "missing-content";
+    return finish([], diag);
+  }
+  let entries;
+  let salvaged = false;
+  if (Array.isArray(content)) {
+    entries = content;
+  } else if (typeof content === "string") {
+    const parsed = parseContentArray(content);
+    if (parsed === null || parsed.entries.length === 0 && content.trim().length > 0) {
+      const bare = stripJsonWrapperResidue(content);
+      const entries2 = splitLineEntries(bare);
+      const { ranges: ranges2, invalid: invalid2, reasons: reasons2 } = validateEntries(entries2, callId);
+      if (ranges2.length > 0) {
+        diag.invalidItems = invalid2;
+        if (reasons2.length > 0) diag.invalidReasons = reasons2;
+        diag.kind = "ok";
+        return finish(ranges2, diag);
+      }
+      if (entries2.length === 0 || entries2.every(isHeaderlessLineEntry)) {
+        const flat = flatSingleRangeFromContent(value, content, callId);
+        if (flat !== void 0) {
+          diag.flatSummarySalvage = true;
+          diag.kind = "ok";
+          return finish([flat], diag);
+        }
+        const single = stringifiedEntryFromContent(content, callId);
+        if (single !== void 0) {
+          diag.contentSalvage = true;
+          diag.kind = "ok";
+          return finish([single], diag);
+        }
+      }
+      diag.invalidItems = invalid2;
+      if (reasons2.length > 0) diag.invalidReasons = reasons2;
+      diag.kind = entries2.some((e) => !isHeaderlessLineEntry(e)) ? "no-valid-ranges" : "content-not-array";
+      return finish([], diag);
+    }
+    entries = parsed.entries;
+    salvaged = parsed.salvaged;
+    if (parsed.quoteRepaired) diag.quoteSalvage = true;
+  } else if (content !== null && typeof content === "object") {
+    const obj = content;
+    const nested = obj["ranges"];
+    entries = Array.isArray(nested) ? nested : [obj];
+    diag.contentSalvage = true;
+  } else {
+    diag.kind = "content-not-array";
+    return finish([], diag);
+  }
+  const { ranges, invalid, reasons } = validateEntries(entries, callId);
+  const topTopic = stringOr(value["topic"]);
+  const topMaxChars = value["summaryMaxChars"];
+  const hasTopMaxChars = typeof topMaxChars === "number" && Number.isFinite(topMaxChars);
+  if (topTopic !== void 0 || hasTopMaxChars) {
+    for (const r of ranges) {
+      if (r.topic === void 0 && topTopic !== void 0) r.topic = topTopic;
+      if (r.summaryMaxChars === void 0 && hasTopMaxChars)
+        r.summaryMaxChars = topMaxChars;
+    }
+  }
+  diag.invalidItems = invalid;
+  if (reasons.length > 0) diag.invalidReasons = reasons;
+  diag.kind = salvaged ? "truncated" : ranges.length > 0 ? "ok" : "no-valid-ranges";
+  return finish(ranges, diag);
+}
+function isHeaderlessLineEntry(e) {
+  if (typeof e !== "string") return false;
+  const nl = e.indexOf("\n");
+  const head = (nl === -1 ? e : e.slice(0, nl)).trim();
+  return !REF_PAIR_IN_LINE.test(head) && !SINGLE_REF_IN_LINE.test(head);
+}
+function stringifiedEntryFromContent(content, callId) {
+  const parsed = tryParseLenient(stripFence(content.trim()));
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed))
+    return void 0;
+  const outcome = validateEntry(parsed, callId);
+  return "range" in outcome ? outcome.range : void 0;
+}
+function flatSingleRangeFromContent(value, content, callId) {
+  var _a, _b, _c, _d;
+  const start = (_b = (_a = stringOr(value["startRef"])) != null ? _a : stringOr(value["startId"])) != null ? _b : stringOr(value["messageId"]);
+  const end = (_d = (_c = stringOr(value["endRef"])) != null ? _c : stringOr(value["endId"])) != null ? _d : stringOr(value["messageId"]);
+  if (start === void 0 || end === void 0) return void 0;
+  let summary = stringOr(value["summary"]);
+  let topic = stringOr(value["topic"]);
+  if (summary === void 0) {
+    const inner = tryParseLenient(stripFence(content.trim()));
+    if (inner !== null && typeof inner === "object" && !Array.isArray(inner)) {
+      const o = inner;
+      summary = stringOr(o["summary"]);
+      if (topic === void 0) topic = stringOr(o["topic"]);
+    }
+    if (summary === void 0) {
+      const text = content.trim();
+      if (text.length > 0) summary = text;
+    }
+  }
+  if (summary === void 0) return void 0;
+  const entry = { startRef: start, endRef: end, summary };
+  if (topic !== void 0) entry["topic"] = topic;
+  const outcome = validateEntry(entry, callId);
+  return "range" in outcome ? outcome.range : void 0;
+}
+function parseContentArray(s) {
+  const cleaned = stripFence(s.trim());
+  const direct = parseContentArrayCore(cleaned);
+  if (direct !== null && direct.entries.length > 0) return direct;
+  const normalized = normalizeSingleQuotes(cleaned);
+  if (normalized !== void 0) {
+    const retry = parseContentArrayCore(normalized);
+    if (retry !== null && retry.entries.length > 0)
+      return __spreadProps(__spreadValues({}, retry), { quoteRepaired: true });
+  }
+  return direct;
+}
+function parseContentArrayCore(s) {
+  let value = s === "" ? void 0 : tryParseLenient(s);
+  if (typeof value === "string") {
+    value = tryParseLenient(stripFence(value));
+  }
+  if (Array.isArray(value)) {
+    return { entries: value, salvaged: false };
+  }
+  if (value === void 0) {
+    const entries = salvageContentEntries('{"content": ' + s);
+    return { entries, salvaged: entries.length > 0 };
+  }
+  return null;
+}
+function finish(ranges, diag) {
+  diag.ok = ranges.length > 0;
+  return { ranges, diagnostics: diag };
+}
+function finishSalvage(entries, callId, diag, truncatedShape) {
+  const { ranges, invalid, reasons } = validateEntries(entries, callId);
+  diag.invalidItems = invalid;
+  if (reasons.length > 0) diag.invalidReasons = reasons;
+  diag.kind = entries.length > 0 || truncatedShape ? "truncated" : "malformed-json";
+  return finish(ranges, diag);
+}
+function coalesceLineEntries(entries) {
+  const out = [];
+  let headerOnlyIdx = -1;
+  for (const e of entries) {
+    if (typeof e === "string") {
+      const nl = e.indexOf("\n");
+      const head = (nl === -1 ? e : e.slice(0, nl)).trim();
+      const hasRef = REF_PAIR_IN_LINE.test(head) || SINGLE_REF_IN_LINE.test(head);
+      if (!hasRef && headerOnlyIdx >= 0) {
+        out[headerOnlyIdx] = `${out[headerOnlyIdx]}
+${e}`;
+        continue;
+      }
+      out.push(e);
+      headerOnlyIdx = hasRef && nl === -1 ? out.length - 1 : -1;
+    } else {
+      out.push(e);
+      headerOnlyIdx = -1;
+    }
+  }
+  return out;
+}
+function validateEntries(entries, callId) {
+  const ranges = [];
+  const reasons = [];
+  let invalid = 0;
+  const items = coalesceLineEntries(entries);
+  for (let i = 0; i < items.length; i++) {
+    const outcome = validateEntry(items[i], callId);
+    if ("range" in outcome) ranges.push(outcome.range);
+    else {
+      invalid++;
+      reasons.push(`entry ${i}: ${outcome.reason}`);
+    }
+  }
+  return { ranges, invalid, reasons };
+}
+var REF_PAIR_IN_LINE = /^([mb]\d{1,7})\s*(?:[-\u2013\u2014\u2026~\u2212\uFF0D]|\.{2,3}|to)\s*([mb]\d{1,7})\b/i;
+var SINGLE_REF_IN_LINE = /^([mb]\d{1,7})\b/i;
+var UNRECOGNIZED_REF_SEP_RE = /^\s*[^\p{L}\p{N}\s]{1,3}\s*[mb]\d{1,7}\b/iu;
+function normalizeLineRef(raw) {
+  const lower = raw.toLowerCase();
+  const digits = lower.slice(1);
+  return lower[0] === "b" ? `b${digits}` : `m${digits.padStart(5, "0")}`;
+}
+function parseLineEntry(entry, callId) {
+  const nl = entry.indexOf("\n");
+  const head = (nl === -1 ? entry : entry.slice(0, nl)).trim();
+  const summary = (nl === -1 ? "" : entry.slice(nl + 1)).trim();
+  const pair = REF_PAIR_IN_LINE.exec(head);
+  let startRef;
+  let endRef;
+  let afterRefs;
+  if (pair !== null) {
+    startRef = normalizeLineRef(pair[1]);
+    endRef = normalizeLineRef(pair[2]);
+    afterRefs = pair.index + pair[0].length;
+  } else {
+    const single = SINGLE_REF_IN_LINE.exec(head);
+    if (single === null)
+      return { reason: "line entry: no mNNNNN/bN refs in header" };
+    const rest = head.slice(single.index + single[0].length);
+    if (UNRECOGNIZED_REF_SEP_RE.test(rest))
+      return {
+        reason: "line entry: refs separator not recognized \u2014 refusing to narrow a ref pair to its first ref (use -, \u2013, \u2014, \u2026, ~, .., or to)"
+      };
+    startRef = normalizeLineRef(single[1]);
+    endRef = startRef;
+    afterRefs = single.index + single[0].length;
+  }
+  if (summary.length === 0)
+    return { reason: "line entry: missing summary after the refs header line (every entry needs refs THEN its summary text on the same or the next line; a note about an already-folded range does not belong in the batch \u2014 drop it; to rewrite an existing block use a bN..bM block-id header entry)" };
+  const explicitTopic = head.slice(afterRefs).trim();
+  const range = {
+    startRef,
+    endRef,
+    summary,
+    topic: explicitTopic.length > 0 ? explicitTopic : deriveTopicFromSummary(summary)
+  };
+  if (callId !== void 0) range.compressCallId = callId;
+  return { range };
+}
+function deriveTopicFromSummary(summary) {
+  var _a;
+  const heading = /^#{1,6}\s+(.+)$/m.exec(summary);
+  const source = heading !== null ? heading[1] : (_a = summary.split("\n").find((l) => l.trim().length > 0)) != null ? _a : "";
+  const text = source.trim().replace(/^[\u2022\-*]\s+/, "");
+  if (text.length === 0) return void 0;
+  return text.length > 60 ? clampPrefix(text, 60).trimEnd() : text;
+}
+var LINE_ENTRY_REFS_RE = /[mb]\d{1,7}\s*(?:[-\u2013\u2014\u2026~\u2212\uFF0D]|\.{2,3}|to)\s*[mb]\d{1,7}\b/iy;
+var WHITESPACE_RE = /\s/;
+function skipWhitespace(s, i) {
+  while (i < s.length && WHITESPACE_RE.test(s[i])) i++;
+  return i;
+}
+function isQuote(ch) {
+  return ch === '"' || ch === "'";
+}
+function refsHeaderAt(s, i) {
+  LINE_ENTRY_REFS_RE.lastIndex = i;
+  return LINE_ENTRY_REFS_RE.test(s);
+}
+function startsLineEntry(s, i) {
+  if (!isQuote(s[i])) return refsHeaderAt(s, i);
+  const afterQuote = skipWhitespace(s, i + 1);
+  if (s[afterQuote] !== ",") return refsHeaderAt(s, afterQuote);
+  const afterComma = skipWhitespace(s, afterQuote + 1);
+  if (!isQuote(s[afterComma])) return refsHeaderAt(s, afterComma);
+  return refsHeaderAt(s, skipWhitespace(s, afterComma + 1));
+}
+function splitLineEntries(content) {
+  const chunks = [];
+  let chunkStart = 0;
+  let nl = content.indexOf("\n");
+  while (nl !== -1) {
+    const runEnd = skipWhitespace(content, nl + 1);
+    if (startsLineEntry(content, runEnd)) {
+      for (let p = nl; p < runEnd; p++) {
+        if (content[p] !== "\n") continue;
+        chunks.push(content.slice(chunkStart, p));
+        chunkStart = p + 1;
+      }
+    }
+    nl = content.indexOf("\n", runEnd);
+  }
+  chunks.push(content.slice(chunkStart));
+  const parts = chunks.map(
+    (p) => p.trim().replace(/^(?:["']\s*,?\s*)+/, "").replace(/["']\s*$/, "")
+  ).filter((p) => p.length > 0);
+  return parts.length > 0 ? parts : [content.trim()];
+}
+function stripJsonWrapperResidue(s) {
+  let t = s.trim();
+  if (t.startsWith("[")) t = t.replace(/^\[+\s*/, "");
+  t = t.replace(/^"/, "");
+  if (t.endsWith("]")) {
+    let end = t.length;
+    while (end > 0 && t[end - 1] === "]") end--;
+    t = t.slice(0, end).trimEnd();
+  }
+  t = t.replace(/"$/, "");
+  return t.trim();
+}
+function validateEntry(entry, callId) {
+  var _a, _b, _c, _d;
+  if (typeof entry === "string") return parseLineEntry(entry, callId);
+  if (entry === null || typeof entry !== "object" || Array.isArray(entry))
+    return { reason: "not an object" };
+  const e = entry;
+  const start = (_b = (_a = stringOr(e["startRef"])) != null ? _a : stringOr(e["startId"])) != null ? _b : stringOr(e["messageId"]);
+  const end = (_d = (_c = stringOr(e["endRef"])) != null ? _c : stringOr(e["endId"])) != null ? _d : stringOr(e["messageId"]);
+  if (start === void 0 || end === void 0) {
+    return {
+      reason: "missing range bounds (need startRef/startId and endRef/endId)"
+    };
+  }
+  const summary = stringOr(e["summary"]);
+  if (summary === void 0) return { reason: "missing summary" };
+  const range = { startRef: start, endRef: end, summary };
+  const topic = stringOr(e["topic"]);
+  if (topic !== void 0) range.topic = topic;
+  const maxChars = e["summaryMaxChars"];
+  if (typeof maxChars === "number" && Number.isFinite(maxChars))
+    range.summaryMaxChars = maxChars;
+  if (callId !== void 0) range.compressCallId = callId;
+  return { range };
+}
+function stringOr(value) {
+  return typeof value === "string" && value.length > 0 ? value : void 0;
+}
+function tryParseLenient(s) {
+  if (s === "") return void 0;
+  try {
+    return JSON.parse(s);
+  } catch (e) {
+  }
+  const noTrailingCommas = stripTrailingCommas(s);
+  if (noTrailingCommas !== s) {
+    try {
+      return JSON.parse(noTrailingCommas);
+    } catch (e) {
+    }
+  }
+  const fixed = escapeRawNewlinesInStrings(noTrailingCommas);
+  if (fixed !== noTrailingCommas) {
+    try {
+      return JSON.parse(fixed);
+    } catch (e) {
+    }
+  }
+  const ctrlFixed = repairAtParserPositions(noTrailingCommas);
+  if (ctrlFixed !== noTrailingCommas) {
+    try {
+      return JSON.parse(ctrlFixed);
+    } catch (e) {
+    }
+  }
+  return void 0;
+}
+function normalizeSingleQuotes(raw) {
+  if (!raw.includes("'") || !raw.includes("{") && !raw.includes("["))
+    return void 0;
+  let out = "";
+  let changed = false;
+  let inDouble = false;
+  let inSingle = false;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw.charAt(i);
+    if (inDouble) {
+      out += ch;
+      if (ch === "\\" && i + 1 < raw.length) {
+        out += raw.charAt(i + 1);
+        i++;
+      } else if (ch === '"') {
+        inDouble = false;
+      }
+      continue;
+    }
+    if (inSingle) {
+      if (ch === "\\" && i + 1 < raw.length) {
+        const next = raw.charAt(i + 1);
+        out += next === "'" ? "'" : "\\" + next;
+        i++;
+        continue;
+      }
+      if (ch === "'") {
+        out += '"';
+        inSingle = false;
+        changed = true;
+        continue;
+      }
+      if (ch === '"') {
+        out += '\\"';
+        continue;
+      }
+      if (ch === "\n") {
+        out += "\\n";
+        continue;
+      }
+      if (ch === "\r") {
+        out += "\\r";
+        continue;
+      }
+      if (ch === "	") {
+        out += "\\t";
+        continue;
+      }
+      out += ch;
+      continue;
+    }
+    if (ch === '"') {
+      inDouble = true;
+      out += ch;
+      continue;
+    }
+    if (ch === "'") {
+      inSingle = true;
+      out += '"';
+      changed = true;
+      continue;
+    }
+    out += ch;
+  }
+  return changed ? out : void 0;
+}
+function stripFence(s) {
+  if (!s.startsWith("```")) return s;
+  const firstNewline = s.indexOf("\n");
+  if (firstNewline === -1) return s;
+  const bodyStart = firstNewline + 1;
+  const end = s.lastIndexOf("```");
+  return end > bodyStart ? s.slice(bodyStart, end).trim() : s.slice(bodyStart).trim();
+}
+function stripTrailingCommas(s) {
+  let out = "";
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s.charAt(i);
+    if (inString) {
+      out += ch;
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+      continue;
+    }
+    if (ch === ",") {
+      let j = i + 1;
+      while (j < s.length && (s.charAt(j) === " " || s.charAt(j) === "	" || s.charAt(j) === "\n" || s.charAt(j) === "\r"))
+        j++;
+      if (j < s.length && (s.charAt(j) === "}" || s.charAt(j) === "]"))
+        continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+function escapeRawNewlinesInStrings(s) {
+  let out = "";
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s.charAt(i);
+    if (!inString) {
+      if (ch === '"') inString = true;
+      out += ch;
+      continue;
+    }
+    if (escaped) {
+      out += ch;
+      escaped = false;
+      continue;
+    }
+    if (ch === "\\") {
+      out += ch;
+      escaped = true;
+      continue;
+    }
+    if (ch === "\n") {
+      out += "\\n";
+      continue;
+    }
+    if (ch === "\r") {
+      out += "\\r";
+      continue;
+    }
+    if (ch === "	") {
+      out += "\\t";
+      continue;
+    }
+    if (ch === '"') inString = false;
+    out += ch;
+  }
+  return out;
+}
+function repairAtParserPositions(s) {
+  let cur = s;
+  for (let i = 0; i < 500; i++) {
+    let err;
+    try {
+      JSON.parse(cur);
+      return cur;
+    } catch (e) {
+      err = e;
+    }
+    const msg = err instanceof Error ? err.message : String(err);
+    const posMatch = /position (\d+)/.exec(msg);
+    if (posMatch === null) return cur;
+    const pos = Number(posMatch[1]);
+    if (!Number.isInteger(pos) || pos < 0 || pos >= cur.length) return cur;
+    if (/control character/i.test(msg)) {
+      const ch = cur.charAt(pos);
+      let esc;
+      if (ch === "\n") esc = "\\n";
+      else if (ch === "\r") esc = "\\r";
+      else if (ch === "	") esc = "\\t";
+      else if (ch.charCodeAt(0) < 32)
+        esc = "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0");
+      if (esc === void 0) return cur;
+      cur = cur.slice(0, pos) + esc + cur.slice(pos + 1);
+    } else if (/Bad escaped character/i.test(msg)) {
+      const b = cur.charAt(pos - 1) === "\\" ? pos - 1 : cur.charAt(pos) === "\\" ? pos : -1;
+      if (b < 0) return cur;
+      cur = cur.slice(0, b) + "\\\\" + cur.slice(b + 1);
+    } else {
+      return cur;
+    }
+  }
+  return cur;
+}
+function looksTruncated(s) {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s.charAt(i);
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      continue;
+    }
+    if (ch === "{" || ch === "[") depth++;
+    else if (ch === "}" || ch === "]") depth--;
+  }
+  return depth > 0 || inString;
+}
+function salvageContentEntries(raw) {
+  const match = /"content"\s*:\s*\[/.exec(raw);
+  if (match === null) return [];
+  const arrayStart = match.index + match[0].length - 1;
+  const entries = [];
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  let entryStart = -1;
+  for (let i = arrayStart + 1; i < raw.length; i++) {
+    const ch = raw.charAt(i);
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      continue;
+    }
+    if (ch === "{" || ch === "[") {
+      if (depth === 0 && ch === "{" && entryStart === -1) entryStart = i;
+      depth++;
+      continue;
+    }
+    if (ch === "}" || ch === "]") {
+      depth--;
+      if (depth < 0) break;
+      if (depth === 0 && entryStart !== -1) {
+        const entrySlice = raw.slice(entryStart, i + 1);
+        entryStart = -1;
+        const parsed = tryParseLenient(entrySlice);
+        if (parsed !== void 0) entries.push(parsed);
+      }
+    }
+  }
+  return entries;
+}
 function rangeKey(startRef, endRef) {
   return `${startRef}::${endRef}`;
 }
 function quotesActiveBlock(text, activeRangeKeys) {
-  const raw = text != null ? text : "";
-  const start = raw.indexOf("{");
-  if (start < 0) return false;
-  let parsed;
-  try {
-    parsed = JSON.parse(raw.slice(start));
-  } catch (e) {
-    return false;
-  }
-  if (!parsed || typeof parsed !== "object") return false;
-  const obj = parsed;
-  let entries;
-  if (Array.isArray(obj.content)) {
-    entries = obj.content;
-  } else if (typeof obj.content === "string") {
-    try {
-      const inner = JSON.parse(obj.content);
-      entries = Array.isArray(inner) ? inner : [];
-    } catch (e) {
-      return false;
-    }
-  } else {
-    entries = [obj];
-  }
-  for (const entry of entries) {
-    if (!entry || typeof entry !== "object") continue;
-    const e = entry;
-    const s = typeof e.startId === "string" ? e.startId : typeof e.messageId === "string" ? e.messageId : "";
-    const end = typeof e.endId === "string" ? e.endId : typeof e.messageId === "string" ? e.messageId : "";
-    if (s && end && activeRangeKeys.has(rangeKey(s, end))) return true;
+  for (const key of quotedRangeKeys(text)) {
+    if (activeRangeKeys.has(key)) return true;
   }
   return false;
 }
@@ -3662,15 +4480,24 @@ function parseCallText(text) {
   return { prefix: raw.slice(0, start), obj, content, contentWasString };
 }
 function quotedRangeKeys(text) {
-  const parsed = parseCallText(text);
-  if (!parsed) return /* @__PURE__ */ new Set();
   const out = /* @__PURE__ */ new Set();
-  for (const entry of parsed.content) {
-    if (!entry || typeof entry !== "object") continue;
-    const e = entry;
-    const s = typeof e.startId === "string" ? e.startId : typeof e.messageId === "string" ? e.messageId : "";
-    const end = typeof e.endId === "string" ? e.endId : typeof e.messageId === "string" ? e.messageId : "";
-    if (s && end) out.add(rangeKey(s, end));
+  const parsed = parseCallText(text);
+  if (parsed) {
+    for (const entry of parsed.content) {
+      if (!entry || typeof entry !== "object") continue;
+      const e = entry;
+      const s = typeof e.startId === "string" ? e.startId : typeof e.messageId === "string" ? e.messageId : "";
+      const end = typeof e.endId === "string" ? e.endId : typeof e.messageId === "string" ? e.messageId : "";
+      if (s && end) out.add(rangeKey(s, end));
+    }
+  }
+  if (text !== void 0 && text.length > 0) {
+    try {
+      const start = text.indexOf("{");
+      const { ranges } = parseCompressArgs(start >= 0 ? text.slice(start) : text);
+      for (const range of ranges) out.add(rangeKey(range.startRef, range.endRef));
+    } catch (e) {
+    }
   }
   return out;
 }
@@ -3882,7 +4709,7 @@ Some tool results end with a ${ABSORB_PROMPT_MARKER} instruction. When you see o
 function isAcpOrConfiguredTool(toolName, cfg) {
   if (!toolName) return false;
   if (toolName === cfg.toolName) return true;
-  return ACP_TOOL_NAMES.has(toolName);
+  return ACP_TOOL_NAMES.has(toolName) || BLOCK_OP_TOOL_NAMES.has(toolName);
 }
 var NO_PROTECTED_CALLS = /* @__PURE__ */ new Set();
 function isAbsorbCandidate(msg, config, latest, protectedCallIds, failedCompressCallIds) {
@@ -4108,1332 +4935,6 @@ function applyAbsorb(input) {
     resultText: `absorbed ${input.ref} (~${formatTokenCount(tokens)} tokens \u2192 summary ~${formatTokenCount(summaryTokens)}). The original tool output is now hidden; your summary is the durable record.${bloat}`
   };
 }
-var DEFAULT_CRUSH_CONFIG = {
-  enabled: false,
-  minReduction: 0.1
-};
-var MAX_INPUT_CHARS = 2e6;
-var MAX_DEPTH = 12;
-var MAX_FOLDS = 1e3;
-var RUN_MIN = 4;
-var HOIST_MIN = 4;
-var CODE_KEEP_RATIO = 0.97;
-var CRUSH_KEY = "__acp_crush";
-function isPlainObject(v) {
-  if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
-  const p = Object.getPrototypeOf(v);
-  return p === null || p === Object.prototype;
-}
-function classifyCrushText(text) {
-  const trimmed = text.trim();
-  if (trimmed.startsWith("{") && trimmed.endsWith("}") || trimmed.startsWith("[") && trimmed.endsWith("]"))
-    return "json";
-  if (detectLanguage(text) !== null) return "code";
-  return "log";
-}
-function crushText(text, options = {}) {
-  var _a, _b, _c, _d;
-  const countTokens = (_a = options.countTokens) != null ? _a : defaultCountTokens;
-  const minReduction = (_b = options.minReduction) != null ? _b : DEFAULT_CRUSH_CONFIG.minReduction;
-  const meta = (_c = options.meta) != null ? _c : {};
-  if (text.length === 0 || text.length > MAX_INPUT_CHARS) return null;
-  const rawTok = countTokens(text);
-  if (rawTok <= 0) return null;
-  const kind = classifyCrushText(text);
-  const wanted = (_d = options.plugins) != null ? _d : registeredPlugins();
-  for (const plugin of wanted) {
-    let res;
-    try {
-      if (!Array.isArray(plugin.kinds) || !plugin.kinds.includes(kind))
-        continue;
-      res = plugin.run(text, meta);
-    } catch (e) {
-      continue;
-    }
-    if (!res || typeof res.text !== "string" || res.text === "" || res.text === text)
-      continue;
-    const newTok = countTokens(res.text);
-    const reduction = (rawTok - newTok) / rawTok;
-    if (reduction < minReduction) continue;
-    if (kind === "log" && res.lossy && !errorLinesSurvive(text, res.text))
-      continue;
-    const out = {
-      text: res.text,
-      strategy: plugin.id,
-      lossy: res.lossy
-    };
-    if (res.stats) out.stats = res.stats;
-    return out;
-  }
-  return null;
-}
-function canonOf(v, cache2) {
-  var _a;
-  if (!isPlainObject(v) && !Array.isArray(v))
-    return (_a = JSON.stringify(v)) != null ? _a : "null";
-  const key = v;
-  const hit = cache2.get(key);
-  if (hit !== void 0) return hit;
-  let s;
-  if (Array.isArray(v)) {
-    s = `[${v.map((e) => canonOf(e, cache2)).join(",")}]`;
-  } else {
-    const entries = Object.entries(v).map(([k, val]) => `${JSON.stringify(k)}:${canonOf(val, cache2)}`).sort();
-    s = `{${entries.join(",")}}`;
-  }
-  cache2.set(key, s);
-  return s;
-}
-function strLen(v) {
-  return JSON.stringify(v).length;
-}
-function compactValue(v, depth, stats, cache2) {
-  if (depth > MAX_DEPTH || stats.folds >= MAX_FOLDS) return v;
-  if (Array.isArray(v)) return compactArray(v, depth, stats, cache2);
-  if (isPlainObject(v)) {
-    let changed = false;
-    const out = {};
-    for (const [k, val] of Object.entries(v)) {
-      const nv = compactValue(val, depth + 1, stats, cache2);
-      out[k] = nv;
-      if (nv !== val) changed = true;
-    }
-    return changed ? out : v;
-  }
-  return v;
-}
-function compactArray(arr, depth, stats, cache2) {
-  const n = arr.length;
-  if (n < RUN_MIN && n < HOIST_MIN)
-    return arr.map((e) => compactValue(e, depth + 1, stats, cache2));
-  if (stats.folds >= MAX_FOLDS) return arr;
-  const plainStats = { folds: 0 };
-  const plain = arr.map((e) => compactValue(e, depth + 1, plainStats, cache2));
-  let winner = plain;
-  let winnerLen = strLen(plain);
-  let winnerFolds = plainStats.folds;
-  if (n >= RUN_MIN) {
-    const rf = buildRunFold(arr, depth, cache2);
-    if (rf && rf.len < winnerLen) {
-      winner = rf.value;
-      winnerLen = rf.len;
-      winnerFolds = rf.folds;
-    }
-  }
-  if (n >= HOIST_MIN && arr.every((e) => isPlainObject(e))) {
-    const hc = buildConstHoist(arr, depth, cache2);
-    if (hc && hc.len < winnerLen) {
-      winner = hc.value;
-      winnerLen = hc.len;
-      winnerFolds = hc.folds;
-    }
-  }
-  stats.folds += winnerFolds;
-  return winner;
-}
-function isRunMarker(v) {
-  return isPlainObject(v) && v[CRUSH_KEY] === "identical-run";
-}
-function buildRunFold(arr, depth, cache2) {
-  const n = arr.length;
-  const canon = arr.map((e) => canonOf(e, cache2));
-  const segs = [];
-  let runs = 0;
-  let i = 0;
-  while (i < n) {
-    let j = i;
-    while (j + 1 < n && canon[j + 1] === canon[i]) j++;
-    const runLen = j - i + 1;
-    if (runLen >= RUN_MIN) {
-      segs.push({ [CRUSH_KEY]: "identical-run", count: runLen, item: arr[i] });
-      runs++;
-    } else {
-      for (let k = i; k <= j; k++) segs.push(arr[k]);
-    }
-    i = j + 1;
-  }
-  if (runs === 0) return null;
-  const inner = { folds: 0 };
-  const final = segs.map(
-    (s) => isRunMarker(s) ? __spreadProps(__spreadValues({}, s), { item: compactValue(s.item, depth + 1, inner, cache2) }) : compactValue(s, depth + 1, inner, cache2)
-  );
-  return { value: final, len: strLen(final), folds: runs + inner.folds };
-}
-function buildConstHoist(arr, depth, cache2) {
-  const n = arr.length;
-  const keys = [];
-  const seen = /* @__PURE__ */ new Set();
-  for (const e of arr) {
-    for (const k of Object.keys(e)) {
-      if (!seen.has(k)) {
-        seen.add(k);
-        keys.push(k);
-      }
-    }
-  }
-  const first = arr[0];
-  if (!first) return null;
-  const constKeys = [];
-  for (const k of keys) {
-    if (!(k in first)) continue;
-    const c0 = canonOf(first[k], cache2);
-    let constant = true;
-    for (let i = 1; i < n; i++) {
-      const row = arr[i];
-      if (!(k in row) || canonOf(row[k], cache2) !== c0) {
-        constant = false;
-        break;
-      }
-    }
-    if (constant) constKeys.push(k);
-  }
-  if (constKeys.length === 0) return null;
-  const constSet = new Set(constKeys);
-  const constObj = {};
-  for (const k of constKeys) constObj[k] = first[k];
-  const items = arr.map((e) => {
-    const o = {};
-    for (const [k, v] of Object.entries(e)) {
-      if (!constSet.has(k)) o[k] = v;
-    }
-    return o;
-  });
-  const hasVarying = items.some((o) => Object.keys(o).length > 0);
-  const inner = { folds: 0 };
-  const env = {
-    [CRUSH_KEY]: "rows",
-    rows: n,
-    const: compactValue(constObj, depth + 1, inner, cache2)
-  };
-  if (hasVarying)
-    env.items = items.map((it) => compactValue(it, depth + 1, inner, cache2));
-  const len = strLen(env);
-  if (len >= strLen(arr)) return null;
-  return { value: env, len, folds: 1 + inner.folds };
-}
-function crushJson(text) {
-  const parsed = JSON.parse(text);
-  const cache2 = /* @__PURE__ */ new Map();
-  const stats = { folds: 0 };
-  const out = compactValue(parsed, 0, stats, cache2);
-  if (stats.folds === 0) return null;
-  const s = JSON.stringify(out);
-  return s.length < text.length ? s : null;
-}
-function detectLanguage(text) {
-  const sample = text.split(/\r?\n/).slice(0, 300);
-  let py = 0;
-  let js = 0;
-  for (const line of sample) {
-    if (/^\s*#!.*python/.test(line)) py += 4;
-    if (/^\s*(async\s+)?def\s+\w/.test(line) || /^\s*class\s+\w/.test(line))
-      py += 2;
-    if (/\bfrom\s+['"]/.test(line) || /^\s*import\s+['"]/.test(line)) js += 2;
-    else if (/^\s*(import|from)\s+[A-Za-z_]\w*/.test(line)) py += 1;
-    if (/^\s*(function\b|const\s|let\s|var\s)/.test(line)) js += 2;
-    if (/=>/.test(line)) js += 1;
-    if (/^\s*(public|private|protected|static|final|void|return)\b/.test(line))
-      js += 1;
-    if (/;\s*$/.test(line) && line.trim().length > 0) js += 1;
-    if (/\bself\./.test(line) || /^\s*(elif|except|yield)\b/.test(line))
-      py += 1;
-    if (/\bconsole\.log\b|\brequire\s*\(|module\.exports|\bawait\s/.test(line))
-      js += 1;
-  }
-  const MARGIN = 1.5;
-  if (py >= 3 && py > js * MARGIN) return "python";
-  if (js >= 4 && js > py * MARGIN) return "js";
-  return null;
-}
-function finalizeTrimmed(original, emitted) {
-  if (emitted.length >= original.split(/\r?\n/).length) return null;
-  const out = emitted.join("\n") + (original.endsWith("\n") ? "\n" : "");
-  return out.length < original.length * CODE_KEEP_RATIO ? out : null;
-}
-function trimPython(text) {
-  const lines = text.split(/\r?\n/);
-  const emitted = [];
-  let pending = 0;
-  const flush = () => {
-    if (pending > 0) {
-      emitted.push(
-        `# [acp-crush: elided ${pending} line${pending === 1 ? "" : "s"}]`
-      );
-      pending = 0;
-    }
-  };
-  let state = "code";
-  let quote = "";
-  let isDocstring = false;
-  let blankRun = 0;
-  let atModuleStart = true;
-  let pendingDefClass = false;
-  let docstringSlot = false;
-  const classifySig = (codePart) => {
-    const t = codePart.trim();
-    if (/^(async\s+)?(def|class)\b/.test(t)) pendingDefClass = true;
-    if (t.endsWith(":")) {
-      docstringSlot = pendingDefClass;
-      pendingDefClass = false;
-    } else if (t.length > 0 && !t.startsWith("@")) {
-      docstringSlot = false;
-    }
-    atModuleStart = false;
-  };
-  for (let li = 0; li < lines.length; li++) {
-    const line = lines[li];
-    if (state === "triple") {
-      const close = findTripleClose(line, quote);
-      if (close === -1) {
-        if (isDocstring) pending++;
-        else emitted.push(line);
-        continue;
-      }
-      state = "code";
-      const rest = line.slice(close + 3).trim();
-      if (rest.length > 0) {
-        flush();
-        emitted.push(line);
-        classifySig(rest);
-      } else {
-        if (isDocstring) pending++;
-        else emitted.push(line);
-      }
-      isDocstring = false;
-      docstringSlot = false;
-      pendingDefClass = false;
-      atModuleStart = false;
-      blankRun = 0;
-      continue;
-    }
-    if (line.trim().length === 0) {
-      blankRun++;
-      if (blankRun >= 3) {
-        flush();
-        emitted.push("");
-        blankRun = 1;
-      }
-      continue;
-    }
-    if (li === 0 && line.startsWith("#!")) {
-      flush();
-      emitted.push(line);
-      blankRun = 0;
-      continue;
-    }
-    const m = line.match(/^\s*("""|''')/);
-    if (m) {
-      flush();
-      const q = m[1];
-      const opensHere = line.indexOf(q);
-      const closeOnSameLine = findTripleClose(line.slice(opensHere + 3), q);
-      if (closeOnSameLine !== -1) {
-        const restAfter = line.slice(opensHere + 3 + closeOnSameLine + 3).trim();
-        if (restAfter.length > 0) {
-          emitted.push(line);
-          classifySig(restAfter);
-        } else if (atModuleStart || docstringSlot) {
-          pending++;
-          atModuleStart = false;
-          docstringSlot = false;
-          pendingDefClass = false;
-        } else {
-          emitted.push(line);
-        }
-        blankRun = 0;
-        continue;
-      }
-      state = "triple";
-      quote = q;
-      isDocstring = atModuleStart || docstringSlot;
-      atModuleStart = false;
-      docstringSlot = false;
-      if (!isDocstring) emitted.push(line);
-      blankRun = 0;
-      continue;
-    }
-    const probe = findCommentOrTriple(line);
-    if (probe.kind === "comment-full") {
-      pending++;
-      continue;
-    }
-    if (probe.kind === "triple-mid") {
-      flush();
-      state = "triple";
-      quote = probe.quote;
-      isDocstring = false;
-      emitted.push(line);
-      classifySig(line.slice(0, probe.idx));
-      blankRun = 0;
-      continue;
-    }
-    flush();
-    emitted.push(line);
-    classifySig(line);
-    blankRun = 0;
-  }
-  if (state === "triple") return null;
-  flush();
-  return finalizeTrimmed(text, emitted);
-}
-function findTripleClose(line, quote) {
-  let i = 0;
-  while (i < line.length) {
-    if (line[i] === "\\") {
-      i += 2;
-      continue;
-    }
-    if (line.startsWith(quote, i)) return i;
-    i++;
-  }
-  return -1;
-}
-function findCommentOrTriple(line) {
-  let i = 0;
-  let inStr = null;
-  while (i < line.length) {
-    const c = line[i];
-    if (inStr) {
-      if (c === "\\") i += 2;
-      else if (c === inStr) inStr = null;
-      else i++;
-      continue;
-    }
-    if (c === "'" || c === '"') {
-      inStr = c;
-      i++;
-      continue;
-    }
-    if (c === "#") {
-      return {
-        kind: line.slice(0, i).trim().length === 0 ? "comment-full" : "none",
-        idx: i,
-        quote: ""
-      };
-    }
-    if (line.startsWith('"""', i) || line.startsWith("'''", i)) {
-      return { kind: "triple-mid", idx: i, quote: line.slice(i, i + 3) };
-    }
-    i++;
-  }
-  return { kind: "none", idx: -1, quote: "" };
-}
-function scanTemplateRest(line, from, st) {
-  let m = st.mode;
-  let q = st.quote;
-  let d = st.depth;
-  let i = from;
-  while (i < line.length) {
-    const c = line[i];
-    if (m === "str") {
-      if (c === "\\") i += 2;
-      else if (c === q) m = "expr";
-      else i++;
-      continue;
-    }
-    if (m === "expr") {
-      if (c === "'" || c === '"') {
-        q = c;
-        m = "str";
-        i++;
-        continue;
-      }
-      if (c === "`")
-        return {
-          mode: m,
-          quote: q,
-          depth: d,
-          closed: false,
-          bail: true,
-          consumed: 0
-        };
-      if (c === "{") d++;
-      else if (c === "}") {
-        d--;
-        if (d === 0) m = "tpl";
-      }
-      i++;
-      continue;
-    }
-    if (c === "\\") {
-      i += 2;
-      continue;
-    }
-    if (c === "`")
-      return {
-        mode: "tpl",
-        quote: "",
-        depth: 0,
-        closed: true,
-        bail: false,
-        consumed: i - from + 1
-      };
-    if (c === "$" && line[i + 1] === "{") {
-      m = "expr";
-      d = 1;
-      i += 2;
-      continue;
-    }
-    i++;
-  }
-  return {
-    mode: m,
-    quote: q,
-    depth: d,
-    closed: false,
-    bail: false,
-    consumed: 0
-  };
-}
-function regexAllowedAfter(prev) {
-  if (prev === null) return true;
-  if (/[A-Za-z0-9_]/.test(prev)) return false;
-  return !".'\"`) ]".includes(prev);
-}
-function prevSigChar(line, i) {
-  for (let j = i - 1; j >= 0; j--) {
-    const c = line[j];
-    if (c === " " || c === "	") continue;
-    return c;
-  }
-  return null;
-}
-function scanRegexLiteral(line, i) {
-  let j = i + 1;
-  let inClass = false;
-  while (j < line.length) {
-    const c = line[j];
-    if (c === "\\") {
-      j += 2;
-      continue;
-    }
-    if (inClass) {
-      if (c === "]") inClass = false;
-    } else if (c === "[") {
-      inClass = true;
-    } else if (c === "/") {
-      let f = j + 1;
-      while (f < line.length && /[a-z]/i.test(line[f])) f++;
-      return f;
-    }
-    j++;
-  }
-  return null;
-}
-function scanJsCodeLine(line) {
-  let i = 0;
-  let inStr = null;
-  while (i < line.length) {
-    const c = line[i];
-    if (inStr) {
-      if (c === "\\") i += 2;
-      else if (c === inStr) inStr = null;
-      else i++;
-      continue;
-    }
-    if (c === "'" || c === '"') {
-      inStr = c;
-      i++;
-      continue;
-    }
-    if (c === "`") {
-      const r = scanTemplateRest(line, i, { mode: "tpl", quote: "", depth: 0 });
-      if (r.bail) return { kind: "code", bail: true };
-      if (!r.closed)
-        return {
-          kind: "template-open",
-          tmpl: { mode: r.mode, quote: r.quote, depth: r.depth }
-        };
-      i += r.consumed;
-      continue;
-    }
-    if (c === "/") {
-      const nxt = line[i + 1];
-      if (nxt === "/") {
-        return {
-          kind: line.slice(0, i).trim().length === 0 ? "comment-full" : "code"
-        };
-      }
-      if (nxt !== "*") {
-        if (regexAllowedAfter(prevSigChar(line, i))) {
-          const end = scanRegexLiteral(line, i);
-          if (end !== null) {
-            i = end;
-            continue;
-          }
-        }
-        i++;
-        continue;
-      }
-      const close = line.indexOf("*/", i + 2);
-      const before = line.slice(0, i).trim().length > 0;
-      if (close === -1)
-        return { kind: before ? "block-open-mid" : "block-open-only" };
-      const rest = line.slice(close + 2).trim();
-      if (rest.length === 0) return { kind: before ? "code" : "comment-full" };
-      i = close + 2;
-      continue;
-    }
-    i++;
-  }
-  return { kind: "code" };
-}
-function trimJsTs(text) {
-  var _a;
-  const lines = text.split(/\r?\n/);
-  const emitted = [];
-  let pending = 0;
-  const flush = () => {
-    if (pending > 0) {
-      emitted.push(
-        `// [acp-crush: elided ${pending} line${pending === 1 ? "" : "s"}]`
-      );
-      pending = 0;
-    }
-  };
-  let state = "code";
-  let tmpl = { mode: "tpl", quote: "", depth: 0 };
-  let blankRun = 0;
-  for (const line of lines) {
-    if (state === "block") {
-      const close = line.indexOf("*/");
-      if (close === -1) {
-        pending++;
-        continue;
-      }
-      state = "code";
-      if (line.slice(close + 2).trim().length === 0) pending++;
-      else {
-        flush();
-        emitted.push(line);
-      }
-      blankRun = 0;
-      continue;
-    }
-    if (state === "template") {
-      const r = scanTemplateRest(line, 0, tmpl);
-      if (r.bail) return null;
-      tmpl = { mode: r.mode, quote: r.quote, depth: r.depth };
-      if (r.closed) state = "code";
-      emitted.push(line);
-      blankRun = 0;
-      continue;
-    }
-    if (line.trim().length === 0) {
-      blankRun++;
-      if (blankRun >= 3) {
-        flush();
-        emitted.push("");
-        blankRun = 1;
-      }
-      continue;
-    }
-    const scan = scanJsCodeLine(line);
-    if (scan.bail) return null;
-    if (scan.kind === "comment-full") {
-      pending++;
-      continue;
-    }
-    if (scan.kind === "block-open-only") {
-      pending++;
-      state = "block";
-      continue;
-    }
-    if (scan.kind === "block-open-mid") {
-      flush();
-      state = "block";
-      emitted.push(line);
-      blankRun = 0;
-      continue;
-    }
-    if (scan.kind === "template-open") {
-      flush();
-      state = "template";
-      tmpl = (_a = scan.tmpl) != null ? _a : { mode: "tpl", quote: "", depth: 0 };
-      emitted.push(line);
-      blankRun = 0;
-      continue;
-    }
-    flush();
-    emitted.push(line);
-    blankRun = 0;
-  }
-  if (state !== "code") return null;
-  flush();
-  return finalizeTrimmed(text, emitted);
-}
-function crushCode(text) {
-  const lang = detectLanguage(text);
-  if (lang === null) return null;
-  if (lang === "python") return trimPython(text);
-  return trimJsTs(text);
-}
-var LOG_MIN_LINES = 50;
-var LOG_MAX_TOTAL_LINES = 100;
-var LOG_MAX_ERRORS = 20;
-var LOG_ERROR_CONTEXT = 3;
-var LOG_MAX_WARNINGS = 5;
-var LOG_MAX_STACK_TRACES = 3;
-var LOG_STACK_MAX_LINES = 20;
-var LOG_TRACE_HEAD_FRAMES = 3;
-var LOG_TRACE_APP_FRAMES = 5;
-var LOG_CLASSIFIED_GATE = 5;
-var LOG_SUMMARY_GATE = 3;
-var LEVEL_PATTERNS = [
-  ["error", /\b(ERROR|FATAL|CRITICAL)\b/i],
-  ["fail", /\b(FAIL|FAILED)\b/i],
-  ["warn", /\b(WARN|WARNING)\b/i],
-  ["info", /\bINFO\b/i],
-  ["debug", /\bDEBUG\b/i],
-  ["trace", /\bTRACE\b/i]
-];
-function classifyLevel(line) {
-  for (const [level, re] of LEVEL_PATTERNS) {
-    if (re.test(line)) return level;
-  }
-  return "unknown";
-}
-function isLogSummaryLine(line) {
-  if (line.startsWith("===") || line.startsWith("---")) return true;
-  let d = 0;
-  while (d < line.length && line.charCodeAt(d) >= 48 && line.charCodeAt(d) <= 57)
-    d++;
-  if (d > 0 && line[d] === " ") {
-    const rest = line.slice(d + 1);
-    if (rest.startsWith("passed") || rest.startsWith("failed") || rest.startsWith("skipped") || rest.startsWith("error") || rest.startsWith("warning"))
-      return true;
-  }
-  for (const prefix of [
-    "Test ",
-    "Tests ",
-    "Tests:",
-    "Test:",
-    "Suite ",
-    "Suites ",
-    "Suites:",
-    "Suite:"
-  ]) {
-    if (line.startsWith(prefix)) {
-      const m = line.slice(prefix.length).match(/\S/);
-      if (m !== null && m[0].charCodeAt(0) >= 48 && m[0].charCodeAt(0) <= 57)
-        return true;
-    }
-  }
-  if (line.startsWith("TOTAL") || line.startsWith("Total") || line.startsWith("Summary"))
-    return true;
-  for (const prefix of ["Build", "Compile", "Test"]) {
-    if (line.startsWith(prefix) && (line.includes("succeeded") || line.includes("failed") || line.includes("complete")))
-      return true;
-  }
-  return false;
-}
-function isDigitChar(c) {
-  return c >= "0" && c <= "9";
-}
-function isAsciiAlnum(c) {
-  const n = c.charCodeAt(0);
-  return n >= 97 && n <= 122 || n >= 65 && n <= 90 || n >= 48 && n <= 57;
-}
-function hasLineColSuffix(s) {
-  for (let i = 0; i + 1 < s.length; i++) {
-    if (s[i] === ":" && isDigitChar(s[i + 1])) {
-      let j = i + 1;
-      while (j < s.length && isDigitChar(s[j])) j++;
-      if (j + 1 < s.length && s[j] === ":" && isDigitChar(s[j + 1]))
-        return true;
-    }
-  }
-  return false;
-}
-function isPythonFileFrame(s) {
-  return s.startsWith('File "') && s.includes('", line ') && s.length > 0 && isDigitChar(s[s.length - 1]);
-}
-function isJsAtFrame(s) {
-  return s.startsWith("at ") && s.includes("(") && s.includes(")") && hasLineColSuffix(s);
-}
-function isJavaAtFrame(s) {
-  if (!s.startsWith("at ") || !s.includes("(")) return false;
-  const open = s.indexOf("(");
-  const body = s.slice(3, open);
-  if (body.length === 0) return false;
-  for (const c of body) {
-    if (!(isAsciiAlnum(c) || c === "." || c === "_" || c === "$" || c === "/"))
-      return false;
-  }
-  return true;
-}
-function isRustPanicOpener(s) {
-  return s.startsWith("thread '") && s.includes("panicked at");
-}
-function isGoroutineHeader(line) {
-  if (!line.startsWith("goroutine ")) return false;
-  const rest = line.slice(10);
-  let d = 0;
-  while (d < rest.length && isDigitChar(rest[d])) d++;
-  return d > 0 && rest.slice(d).startsWith(" [");
-}
-function isGoPanicOpener(line) {
-  return line.startsWith("panic: ") || line.startsWith("fatal error: ") || isGoroutineHeader(line);
-}
-function isGoFileFrame(line) {
-  return line.startsWith("	") && line.includes(".go:") && line.includes(" +0x");
-}
-function isGoCallFrame(line) {
-  if (line.startsWith("created by ")) return true;
-  if (line.startsWith(" ") || line.startsWith("	") || !line.endsWith(")"))
-    return false;
-  const open = line.indexOf("(");
-  if (open === -1) return false;
-  const symbol = line.slice(0, open);
-  if (symbol.length === 0 || !symbol.includes(".")) return false;
-  for (const c of symbol) {
-    if (!(isAsciiAlnum(c) || c === "." || c === "_" || c === "/" || c === "*"))
-      return false;
-  }
-  return true;
-}
-function isDotnetFrame(s) {
-  return s.startsWith("at ") && s.includes(") in ") && s.includes(":line ");
-}
-function isDotnetExceptionHead(trimmed) {
-  const colon = trimmed.indexOf(":");
-  if (colon === -1) return false;
-  const head = trimmed.slice(0, colon);
-  if (!head.endsWith("Exception") || !head.includes(".")) return false;
-  for (const c of head) {
-    if (!(isAsciiAlnum(c) || c === "." || c === "_" || c === "`" || c === "+"))
-      return false;
-  }
-  return true;
-}
-function isRustBacktraceFrame(s) {
-  const t = s.trimStart();
-  let i = 0;
-  while (i < t.length && isDigitChar(t[i])) i++;
-  if (i === 0 || t[i] !== ":") return false;
-  i++;
-  while (i < t.length && t[i] === " ") i++;
-  const rest = t.slice(i);
-  if (!rest.startsWith("0x")) return false;
-  let h = 0;
-  for (const c of rest.slice(2)) {
-    if (c >= "0" && c <= "9" || c >= "a" && c <= "f" || c >= "A" && c <= "F")
-      h++;
-    else break;
-  }
-  return h > 0;
-}
-function isJavaMoreSummary(trimmed) {
-  if (!trimmed.startsWith("... ")) return false;
-  const rest = trimmed.slice(4);
-  let d = 0;
-  while (d < rest.length && isDigitChar(rest[d])) d++;
-  return d > 0 && rest.slice(d).trim() === "more";
-}
-function traceFlavorFor(line) {
-  const t = line.trimStart();
-  if (t.startsWith("Traceback (most recent call last)") || isPythonFileFrame(t))
-    return "py";
-  if (t.startsWith("Unhandled exception.") || isDotnetFrame(t)) return "dotnet";
-  if (isJsAtFrame(t)) return "js";
-  if (isJavaAtFrame(t)) return "java";
-  if (t.startsWith("--> ") && hasLineColSuffix(t)) return "rust-error";
-  if (isRustPanicOpener(t) || t.startsWith("stack backtrace:") || isRustBacktraceFrame(line))
-    return "rust-backtrace";
-  if (isGoPanicOpener(line)) return "go-panic";
-  return null;
-}
-function traceTerminates(flavor, line, linesSoFar) {
-  const t = line.trimStart();
-  switch (flavor) {
-    case "py": {
-      const indentedOrBlank = line.startsWith(" ") || line.startsWith("	") || line.length === 0;
-      const continuation = t.startsWith("Traceback") || t.startsWith("File ") || t.startsWith("During handling") || t.startsWith("The above exception");
-      if (indentedOrBlank || continuation) return false;
-      return !(t.length > 0 && t[0] >= "A" && t[0] <= "Z");
-    }
-    case "js":
-      return !t.startsWith("at ") && line.length !== 0;
-    case "java": {
-      const chain = t.startsWith("Caused by:") || t.startsWith("Suppressed:") || isJavaMoreSummary(t);
-      return !t.startsWith("at ") && !chain && line.length !== 0;
-    }
-    case "dotnet": {
-      if (line.length === 0) return false;
-      const continues = t.startsWith("at ") || t.startsWith("--->") || t.startsWith("--- End of") || isDotnetExceptionHead(t);
-      return !continues;
-    }
-    case "rust-error":
-      return !t.startsWith("--> ") && line.length !== 0;
-    case "rust-backtrace": {
-      if (line.length === 0 || linesSoFar === 1) return false;
-      const isFrame = t.length > 0 && isDigitChar(t[0]);
-      const continuation = line.startsWith(" ") || line.startsWith("	") || t.startsWith("stack backtrace:") || t.startsWith("note: run with");
-      return !isFrame && !continuation;
-    }
-    case "go-panic": {
-      if (line.length === 0) return false;
-      const continues = line.startsWith("	") || isGoroutineHeader(line) || isGoCallFrame(line) || line.startsWith("panic: ") || line.startsWith("fatal error: ") || line.startsWith("[signal ");
-      return !continues;
-    }
-  }
-}
-function scoreLogLine(l) {
-  const base = l.level === "error" || l.level === "fail" ? 1 : l.level === "warn" ? 0.5 : l.level === "info" || l.level === "unknown" ? 0.1 : l.level === "debug" ? 0.05 : 0.02;
-  return Math.min(base + (l.isStack ? 0.3 : 0) + (l.isSummary ? 0.4 : 0), 1);
-}
-function parseLogLines(lines) {
-  const out = new Array(lines.length);
-  let active = null;
-  let traceLines = 0;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const entry = {
-      i,
-      content: line,
-      level: classifyLevel(line),
-      isStack: false,
-      isSummary: isLogSummaryLine(line),
-      score: 0
-    };
-    if (active !== null) {
-      const flavor = active;
-      if (traceLines >= LOG_STACK_MAX_LINES || traceTerminates(flavor, line, traceLines)) {
-        const capHit = traceLines >= LOG_STACK_MAX_LINES;
-        active = null;
-        traceLines = 0;
-        const nf = traceFlavorFor(line);
-        if (nf !== null) {
-          active = nf;
-          traceLines = 1;
-          entry.isStack = true;
-        } else if (capHit && !traceTerminates(flavor, line, 2)) {
-          active = flavor;
-          traceLines = 1;
-          entry.isStack = true;
-        }
-      } else {
-        entry.isStack = true;
-        traceLines++;
-      }
-    } else {
-      const f = traceFlavorFor(line);
-      if (f !== null) {
-        active = f;
-        traceLines = 1;
-        entry.isStack = true;
-      }
-    }
-    entry.score = scoreLogLine(entry);
-    out[i] = entry;
-  }
-  return out;
-}
-function selectWithFirstLast(arr, maxCount) {
-  if (arr.length <= maxCount) return arr.slice();
-  const out = [];
-  const seen = /* @__PURE__ */ new Set();
-  const push = (l) => {
-    if (seen.add(l.i)) out.push(l);
-  };
-  push(arr[0]);
-  push(arr[arr.length - 1]);
-  if (out.length < maxCount) {
-    const byScore = arr.slice().sort((a, b) => b.score - a.score || a.i - b.i);
-    for (const l of byScore) {
-      if (!seen.has(l.i)) {
-        push(l);
-        if (out.length >= maxCount) break;
-      }
-    }
-  }
-  return out;
-}
-function normalizeForDedupe(content) {
-  let splitAt = content.length;
-  for (let i = 0; i < content.length; i++) {
-    if (content[i] === ":" || content[i] === "=") {
-      splitAt = i;
-      break;
-    }
-  }
-  const suffix = content.slice(splitAt).replace(/\d+/g, "N").replace(/0x[0-9a-fA-F]+/g, "ADDR").replace(/\/[\w/]+\//g, "/PATH/");
-  return content.slice(0, splitAt) + suffix;
-}
-var RUNTIME_FRAME_PREFIXES = [
-  "at java.",
-  "at jdk.",
-  "at sun.",
-  "at javax.",
-  "at scala.",
-  "at System.",
-  "at Microsoft.",
-  "runtime.",
-  "created by runtime."
-];
-var RUNTIME_FRAME_MARKERS = [
-  "site-packages/",
-  "/usr/lib/python",
-  "lib/python3.",
-  "node:internal/",
-  "node_modules/",
-  "(internal/",
-  "core::",
-  "std::",
-  "alloc::",
-  "rust_begin_unwind",
-  "__rust_",
-  "/rustc/",
-  "/usr/local/go/src/",
-  "/libexec/src/runtime/"
-];
-function isFrameLine(content) {
-  const t = content.trimStart();
-  return t.startsWith("at ") || t.startsWith('File "') && t.includes('", line ') || isRustBacktraceFrame(content) || isGoFileFrame(content) || isGoCallFrame(content);
-}
-function isChainHeadLine(content) {
-  const t = content.trimStart();
-  return t.startsWith("Caused by:") || t.startsWith("Suppressed:") || t.startsWith("... ") || t.startsWith("--->") || t.startsWith("--- End of") || t.startsWith("During handling") || t.startsWith("The above exception");
-}
-function isRuntimeFrame(content) {
-  const t = content.trimStart();
-  return RUNTIME_FRAME_PREFIXES.some((p) => t.startsWith(p)) || RUNTIME_FRAME_MARKERS.some((m) => content.includes(m));
-}
-function collapseTraceFrames(stack, headFrames, appFrames) {
-  const kept = [];
-  const dropped = /* @__PURE__ */ new Set();
-  let framesSeen = 0;
-  let appKept = 0;
-  let runStart = -1;
-  let runLen = 0;
-  let prevDropped = false;
-  const flushRun = () => {
-    if (runStart !== -1) {
-      kept.push({
-        i: runStart,
-        content: `      [... ${runLen} frames collapsed]`,
-        level: "unknown",
-        isStack: true,
-        isSummary: false,
-        score: 0.8
-      });
-      runStart = -1;
-      runLen = 0;
-    }
-  };
-  for (const line of stack) {
-    if (isFrameLine(line.content) && !isChainHeadLine(line.content)) {
-      framesSeen++;
-      const runtime = isRuntimeFrame(line.content);
-      const keep = framesSeen <= headFrames || !runtime && appKept < appFrames;
-      if (keep) {
-        if (!runtime) appKept++;
-        flushRun();
-        kept.push(line);
-        prevDropped = false;
-      } else {
-        if (runStart === -1) runStart = line.i;
-        runLen++;
-        dropped.add(line.i);
-        prevDropped = true;
-      }
-    } else if (prevDropped && (line.content.startsWith(" ") || line.content.startsWith("	")) && !isChainHeadLine(line.content)) {
-      runLen++;
-      dropped.add(line.i);
-    } else {
-      flushRun();
-      kept.push(line);
-      prevDropped = false;
-    }
-  }
-  flushRun();
-  return { kept, dropped };
-}
-function selectLogLines(all) {
-  const errors = [];
-  const fails = [];
-  const warnings = [];
-  const summaries = [];
-  const stacks = [];
-  let current = [];
-  for (const l of all) {
-    if (l.level === "error") errors.push(l);
-    else if (l.level === "fail") fails.push(l);
-    else if (l.level === "warn") warnings.push(l);
-    if (l.isStack) current.push(l);
-    else if (current.length > 0) {
-      stacks.push(current);
-      current = [];
-    }
-    if (l.isSummary) summaries.push(l);
-  }
-  if (current.length > 0) stacks.push(current);
-  const selected = /* @__PURE__ */ new Map();
-  for (const l of selectWithFirstLast(errors, LOG_MAX_ERRORS))
-    selected.set(l.i, l);
-  for (const l of selectWithFirstLast(fails, LOG_MAX_ERRORS))
-    selected.set(l.i, l);
-  const seenWarn = /* @__PURE__ */ new Set();
-  const dedupedWarnings = [];
-  for (const w of warnings) {
-    const key = normalizeForDedupe(w.content);
-    if (!seenWarn.has(key)) {
-      seenWarn.add(key);
-      dedupedWarnings.push(w);
-    }
-  }
-  for (const w of dedupedWarnings.slice(0, LOG_MAX_WARNINGS))
-    selected.set(w.i, w);
-  for (const stack of stacks.slice(0, LOG_MAX_STACK_TRACES)) {
-    if (stack.length > LOG_STACK_MAX_LINES) {
-      const collapsed = collapseTraceFrames(
-        stack,
-        LOG_TRACE_HEAD_FRAMES,
-        LOG_TRACE_APP_FRAMES
-      );
-      for (const i of collapsed.dropped) selected.delete(i);
-      for (const l of collapsed.kept.slice(0, LOG_STACK_MAX_LINES))
-        selected.set(l.i, l);
-    } else {
-      for (const l of stack) selected.set(l.i, l);
-    }
-  }
-  for (const s of summaries) selected.set(s.i, s);
-  for (const idx of Array.from(selected.keys())) {
-    const lo = Math.max(0, idx - LOG_ERROR_CONTEXT);
-    const hi = Math.min(all.length, idx + LOG_ERROR_CONTEXT + 1);
-    for (let i = lo; i < hi; i++) {
-      if (i !== idx && !selected.has(i)) selected.set(i, all[i]);
-    }
-  }
-  let ordered = Array.from(selected.values());
-  if (ordered.length > LOG_MAX_TOTAL_LINES) {
-    ordered.sort((a, b) => b.score - a.score || a.i - b.i);
-    ordered = ordered.slice(0, LOG_MAX_TOTAL_LINES);
-    ordered.sort((a, b) => a.i - b.i);
-  }
-  return ordered;
-}
-function formatLogOutput(selected, all) {
-  const count = (lv) => all.reduce((n, l) => l.level === lv ? n + 1 : n, 0);
-  const output = selected.map((l) => l.content);
-  const omitted = all.length - selected.length;
-  if (omitted > 0) {
-    const parts = [];
-    const e = count("error");
-    const f = count("fail");
-    const w = count("warn");
-    const inf = count("info");
-    if (e > 0) parts.push(`${e} ERROR`);
-    if (f > 0) parts.push(`${f} FAIL`);
-    if (w > 0) parts.push(`${w} WARN`);
-    if (inf > 0) parts.push(`${inf} INFO`);
-    if (parts.length > 0)
-      output.push(`[${omitted} lines omitted: ${parts.join(", ")}]`);
-  }
-  return output.join("\n");
-}
-var LOG_FORMAT_TABLE = [
-  [
-    "pytest",
-    [
-      "=== FAILURES",
-      "=== ERRORS",
-      "=== test session",
-      "=== short test summary",
-      "PASSED [",
-      "FAILED [",
-      "ERROR [",
-      "SKIPPED [",
-      "collected "
-    ]
-  ],
-  ["npm", ["npm ERR!", "npm WARN", "npm info", "npm http"]],
-  ["cargo", ["Compiling ", "Finished ", "Running ", "warning: ", "error[E"]],
-  ["jest", ["PASS ", "FAIL ", "Test Suites:"]],
-  ["make", ["make[", "make:", "gcc ", "g++ ", "clang "]]
-];
-function detectLogFormat(lines) {
-  const sample = lines.slice(0, 100);
-  let best = "generic";
-  let bestScore = 0;
-  for (const [name, pats] of LOG_FORMAT_TABLE) {
-    let score = 0;
-    for (const line of sample) {
-      if (pats.some((p) => line.includes(p))) score++;
-    }
-    if (score > bestScore) {
-      bestScore = score;
-      best = name;
-    }
-  }
-  return best;
-}
-function crushLog(text) {
-  const lines = text.split(/\r?\n/);
-  if (lines.length < LOG_MIN_LINES) return null;
-  let classified = 0;
-  let summaries = 0;
-  let traces = 0;
-  for (const line of lines) {
-    const lv = classifyLevel(line);
-    if (lv !== "unknown") classified++;
-    if (isLogSummaryLine(line)) summaries++;
-    if (traceFlavorFor(line) !== null) traces++;
-  }
-  if (!(classified >= LOG_CLASSIFIED_GATE || traces >= 1 || summaries >= LOG_SUMMARY_GATE || detectLogFormat(lines) !== "generic"))
-    return null;
-  const parsed = parseLogLines(lines);
-  const selected = selectLogLines(parsed);
-  if (selected.length >= lines.length) return null;
-  const out = formatLogOutput(selected, parsed);
-  if (out.length >= text.length) return null;
-  return out;
-}
-function errorLinesSurvive(input, output) {
-  const kept = new Set(
-    output.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0)
-  );
-  for (const line of input.split(/\r?\n/)) {
-    const level = classifyLevel(line);
-    if (level !== "error" && level !== "fail") continue;
-    const t = line.trim();
-    if (t.length > 0 && !kept.has(t)) return false;
-  }
-  return true;
-}
-var jsonFoldPlugin = {
-  id: "json-fold",
-  kinds: ["json"],
-  run(text) {
-    const out = crushJson(text);
-    return out ? { text: out, lossy: false } : null;
-  }
-};
-var codeTrimPlugin = {
-  id: "code-trim",
-  kinds: ["code"],
-  run(text) {
-    const out = crushCode(text);
-    return out ? { text: out, lossy: true } : null;
-  }
-};
-var logSelectPlugin = {
-  id: "log-select",
-  kinds: ["log"],
-  run(text) {
-    const out = crushLog(text);
-    return out ? { text: out, lossy: true } : null;
-  }
-};
-var builtInPlugins = [
-  jsonFoldPlugin,
-  codeTrimPlugin,
-  logSelectPlugin
-];
-var crushRegistry = /* @__PURE__ */ new Map();
-for (const p of builtInPlugins) crushRegistry.set(p.id, p);
-function registerCrushPlugin(def) {
-  crushRegistry.set(def.id, def);
-}
-function unregisterCrushPlugin(id) {
-  crushRegistry.delete(id);
-}
-function listCrushPlugins() {
-  return Array.from(crushRegistry.values()).map((p) => ({
-    id: p.id,
-    kinds: p.kinds
-  }));
-}
-function resetCrushPlugins() {
-  crushRegistry.clear();
-  for (const p of builtInPlugins) crushRegistry.set(p.id, p);
-}
-function registeredPlugins() {
-  return Array.from(crushRegistry.values());
-}
-function resolveCrushConfig(config) {
-  var _a;
-  return __spreadValues(__spreadValues({}, DEFAULT_CRUSH_CONFIG), (_a = config.crush) != null ? _a : {});
-}
-function effectivePlugins(crush, meta) {
-  const toolName = meta.toolName;
-  return registeredPlugins().filter((p) => {
-    var _a, _b;
-    const ov = (_a = crush.strategies) == null ? void 0 : _a[p.id];
-    if ((ov == null ? void 0 : ov.enabled) === false) return false;
-    if (toolName && ((_b = ov == null ? void 0 : ov.excludeTools) == null ? void 0 : _b.some((pat) => matchToolPattern(toolName, pat))))
-      return false;
-    return true;
-  });
-}
-function evaluateToolResult(input) {
-  var _a;
-  const { absorb, crush, tokenCount, modelContextLimit, meta = {} } = input;
-  const countTokens = (_a = input.countTokens) != null ? _a : defaultCountTokens;
-  const text = input.text;
-  const rawTokens = countTokens(text);
-  if (absorb.contextThresholdPct > 0 && modelContextLimit > 0 && tokenCount < absorb.contextThresholdPct * modelContextLimit) {
-    return { kind: "skip", text, rawTokens };
-  }
-  if (rawTokens < absorb.minToolTokens) {
-    return { kind: "skip", text, rawTokens };
-  }
-  const out = crushText(text, {
-    minReduction: crush.minReduction,
-    countTokens,
-    meta,
-    plugins: effectivePlugins(crush, meta)
-  });
-  if (!out) return { kind: "distill", text, rawTokens };
-  const newTokens = countTokens(out.text);
-  return {
-    kind: newTokens < absorb.minToolTokens ? "crushed" : "distill",
-    text: out.text,
-    rawTokens,
-    newTokens,
-    reduction: (rawTokens - newTokens) / rawTokens,
-    strategy: out.strategy,
-    lossy: out.lossy
-  };
-}
-function applyCrushToMessages(messages, config, tokenCount, countTokens) {
-  var _a;
-  const absorb = resolveAbsorbConfig(config);
-  const crush = resolveCrushConfig(config);
-  const protectedCallIds = collectProtectedToolCallIds(messages, config);
-  let crushedCount = 0;
-  let distilledCount = 0;
-  let changed = false;
-  const out = [];
-  for (const msg of messages) {
-    if (!isAbsorbCandidate(msg, config, void 0, protectedCallIds)) {
-      out.push(msg);
-      continue;
-    }
-    const text = (_a = msg.text) != null ? _a : "";
-    const markerAt = text.indexOf(ABSORB_PROMPT_MARKER);
-    const payload = markerAt >= 0 ? text.slice(0, markerAt) : text;
-    const ev = evaluateToolResult({
-      text: payload,
-      absorb,
-      crush,
-      tokenCount,
-      modelContextLimit: config.modelContextLimit,
-      meta: { toolName: msg.toolName },
-      countTokens
-    });
-    if (ev.kind === "skip") {
-      out.push(msg);
-      continue;
-    }
-    changed = true;
-    if (ev.kind === "crushed") crushedCount++;
-    else distilledCount++;
-    out.push(__spreadProps(__spreadValues({}, msg), { text: ev.text }));
-  }
-  return { messages: changed ? out : messages, crushedCount, distilledCount };
-}
 var preTransformSnapshotNode = {
   name: "pre-transform-snapshot",
   run(io) {
@@ -5461,7 +4962,6 @@ function viewLatchConfigDigest(ctx) {
   var _a, _b, _c, _d;
   return JSON.stringify({
     absorb: resolveAbsorbConfig(ctx.config),
-    crush: resolveCrushConfig(ctx.config),
     // CCR rides the same boundary: a session that disarms CCR must never
     // keep projecting latched [acp-stored] placeholders — the retrieve
     // channel they advertise would be gone (dangling placeholder = silent
@@ -5986,7 +5486,7 @@ function adjustBoundariesForToolPairs(startIndex, endIndex, messages, extremes) 
   return { startIndex: newStartIndex, endIndex: newEndIndex };
 }
 function projectUnit(input) {
-  var _a, _b, _c, _d, _e, _f, _g, _h, _i;
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j;
   const warnings = (_a = input.warnings) != null ? _a : [];
   let withdrawnIds = /* @__PURE__ */ new Set();
   let splitTurnCount = 0;
@@ -6015,10 +5515,20 @@ function projectUnit(input) {
       }
     }
   }
-  const adjustedIds = applyPairBoundaryAdjustments(
+  const clampIndexById = byId != null ? byId : input.preExistingCoverage.size > 0 ? buildIndexByMessageId(input.messages) : void 0;
+  const clampBlockSpans = input.preExistingCoverage.size > 0 ? (_b = shared == null ? void 0 : shared.blockSpans) != null ? _b : buildBlockIndexSpans(input.state, clampIndexById) : void 0;
+  const adjustedIds = clampAdjustmentAtCoverage(
+    applyPairBoundaryAdjustments(resolved, input.messages, shared),
     resolved,
     input.messages,
-    shared
+    // Fresh folds pass the active coverage; hand-built inputs without it
+    // (unit tests) keep the legacy unclamped adjustment behavior.
+    input.preExistingCoverage,
+    // #5337 discipline: reuse the shared index map — the clamp runs on every
+    // screened unit, and a per-call map rebuild would resurface the O(units×n)
+    // quadratic the shared context exists to prevent.
+    clampIndexById,
+    clampBlockSpans
   );
   const skippedCarrierIds = adjustedIds.filter((id) => liveCarrierIds.has(id));
   if (skippedCarrierIds.length > 0) {
@@ -6032,9 +5542,9 @@ function projectUnit(input) {
     (id) => !isSummaryMessageId(id) && !liveCarrierIds.has(id)
   );
   if (rangeMessageIds.length > resolved.messageIds.length) {
-    const indexByMessageId = (_b = shared == null ? void 0 : shared.byId) != null ? _b : buildIndexByMessageId(input.messages);
-    const adjustedStart = rangeMessageIds.length > 0 ? (_c = indexByMessageId.get(rangeMessageIds[0])) != null ? _c : resolved.startIndex : resolved.startIndex;
-    const adjustedEnd = rangeMessageIds.length > 0 ? (_d = indexByMessageId.get(rangeMessageIds[rangeMessageIds.length - 1])) != null ? _d : resolved.endIndex : resolved.endIndex;
+    const indexByMessageId = (_c = shared == null ? void 0 : shared.byId) != null ? _c : buildIndexByMessageId(input.messages);
+    const adjustedStart = rangeMessageIds.length > 0 ? (_d = indexByMessageId.get(rangeMessageIds[0])) != null ? _d : resolved.startIndex : resolved.startIndex;
+    const adjustedEnd = rangeMessageIds.length > 0 ? (_e = indexByMessageId.get(rangeMessageIds[rangeMessageIds.length - 1])) != null ? _e : resolved.endIndex : resolved.endIndex;
     const nestedSeen = new Set(resolved.nestedBlockIds);
     for (const block of activeBlocks(input.state)) {
       if (nestedSeen.has(block.blockId)) continue;
@@ -6067,6 +5577,30 @@ function projectUnit(input) {
       for (const id of consumed.effectiveMessageIds)
         effectiveMessageIds.add(id);
     }
+  }
+  const boundaryKeptBlockIds = resolved.nestedBlockIds.filter((id) => {
+    var _a2;
+    if ((_a2 = input.excludeNestedBlockIds) == null ? void 0 : _a2.has(id)) return false;
+    const block = blockById(input.state, id);
+    return (block == null ? void 0 : block.active) === true && block.tier > targetTier;
+  });
+  if (boundaryKeptBlockIds.length > 0) {
+    for (const keptId of boundaryKeptBlockIds) {
+      const kept = blockById(input.state, keptId);
+      if (!kept) continue;
+      for (const id of kept.effectiveMessageIds)
+        effectiveMessageIds.delete(id);
+    }
+    const keptDesc = boundaryKeptBlockIds.map(
+      (id) => {
+        var _a2, _b2;
+        return `${id} (tier ${(_b2 = (_a2 = blockById(input.state, id)) == null ? void 0 : _a2.tier) != null ? _b2 : "?"})`;
+      }
+    ).join(", ");
+    const singular = boundaryKeptBlockIds.length === 1;
+    warnings.push(
+      `Auto-split at tier boundary: ${keptDesc} ${singular ? "sits" : "sit"} inside ${input.startRef}..${input.endRef} at a higher tier than the fold target (tier ${targetTier}) \u2014 ${singular ? "it stays" : "they stay"} active and ${singular ? "is" : "are"} NOT re-covered; the new block covers only the range's tier-${targetTier} content. To distill ${singular ? "it" : "them"} further, merge ${singular ? "it" : "each"} with same-tier block(s).`
+    );
   }
   const directMessageIds = [...effectiveMessageIds].filter(
     (id) => !input.preExistingCoverage.has(id)
@@ -6103,7 +5637,7 @@ function projectUnit(input) {
     let truncatedAfter = 0;
     if (firstProtectedIdx >= 0) {
       const truncatable = filteredIds.length - firstProtectedIdx - hitProtectedRaw.length;
-      const pairByCallId = (_e = shared == null ? void 0 : shared.pairByCallId) != null ? _e : buildPairMap(input.messages);
+      const pairByCallId = (_f = shared == null ? void 0 : shared.pairByCallId) != null ? _f : buildPairMap(input.messages);
       const keptIds = filteredIds.slice(0, firstProtectedIdx);
       const droppedIds = filteredIds.slice(firstProtectedIdx);
       const droppedSet = new Set(droppedIds);
@@ -6143,7 +5677,7 @@ function projectUnit(input) {
     }
     const anchorMsg = shared ? shared.anchorMessage : lastUserAnchor(input.messages, coveredMessageIds(input.state), input.config);
     const anchorRef = anchorMsg ? input.state.messageRefs.byRaw[anchorMsg.id] : void 0;
-    const anchorNote = anchorRef && anchorRef !== "BLOCKED" ? ` Last-user anchor: ${anchorRef} "${((_f = anchorMsg.text) != null ? _f : "").replace(/\s+/g, " ").slice(0, 40)}".` : "";
+    const anchorNote = anchorRef && anchorRef !== "BLOCKED" ? ` Last-user anchor (historical quote, NOT a new user message): ${anchorRef} "${((_g = anchorMsg.text) != null ? _g : "").replace(/\s+/g, " ").slice(0, 40)}".` : "";
     warnings.push(
       `Excluded ${hitProtectedRaw.length} protected message(s) ${hitRefs.join(
         ", "
@@ -6188,6 +5722,7 @@ function projectUnit(input) {
           return finish2({
             fatal: {
               kind: "split",
+              degradable: true,
               error: new Error(
                 `Range would split ${splitDesc} at the protected-zone boundary: a visible tool-call must keep its reasoning run and its results (strict providers reject a rebuilt request that lost either). Shrink the range to end before the turn starts, or wait until the whole turn ages out of the protected zone.`
               )
@@ -6261,10 +5796,29 @@ function projectUnit(input) {
                 return true;
               return hasUnrecoverableMediaPayload(msg);
             };
+            const isContentFreeBlocked5919 = (id) => {
+              var _a2;
+              const ref = refOf5919(id);
+              if (ref !== "BLOCKED") return false;
+              if ((_a2 = input.protectedMessageIds) == null ? void 0 : _a2.has(ref)) return false;
+              if (filterProtectedToolMessages(
+                [id],
+                input.messages,
+                input.config,
+                shared
+              ).length === 0)
+                return false;
+              const msg = msgById(id);
+              if (msg !== void 0 && hasUnrecoverableMediaPayload(msg))
+                return false;
+              return true;
+            };
             const visibleStranded = [...current].filter(
               (id) => !survivingCoverage.has(id) && !consumedCoverage.has(id)
             );
-            const doomedStranded = visibleStranded.filter(isNeverFoldable5919);
+            const doomedStranded = visibleStranded.filter(
+              (id) => isNeverFoldable5919(id) && !isContentFreeBlocked5919(id)
+            );
             if (doomedStranded.length > 0) {
               const foldablePartners = visibleStranded.filter(
                 (id) => !isNeverFoldable5919(id)
@@ -6325,7 +5879,7 @@ function projectUnit(input) {
               return true;
             };
             let retried = null;
-            if (((_h = (_g = input.excludeNestedBlockIds) == null ? void 0 : _g.size) != null ? _h : 0) < 64) {
+            if (((_i = (_h = input.excludeNestedBlockIds) == null ? void 0 : _h.size) != null ? _i : 0) < 64) {
               const ownerByMessageId = /* @__PURE__ */ new Map();
               for (const bid of consumedBlockIds) {
                 const block = blockById(input.state, bid);
@@ -6341,7 +5895,7 @@ function projectUnit(input) {
               if (offending.length > 0) {
                 retried = projectUnit(__spreadProps(__spreadValues({}, input), {
                   excludeNestedBlockIds: /* @__PURE__ */ new Set([
-                    ...(_i = input.excludeNestedBlockIds) != null ? _i : [],
+                    ...(_j = input.excludeNestedBlockIds) != null ? _j : [],
                     ...offending
                   ])
                 }));
@@ -6393,6 +5947,7 @@ function projectUnit(input) {
       skippedCarrierIds,
       nestedBlockIds: [...resolved.nestedBlockIds],
       consumedBlockIds,
+      boundaryKeptBlockIds,
       effectiveMessageIds,
       directMessageIds,
       filteredIds,
@@ -6420,8 +5975,9 @@ function buildProjectionShared(messages, state, config) {
       baseProtectedCallIds.add(msg.toolCallId);
     }
   }
+  const byId = buildIndexByMessageId(messages);
   return {
-    byId: buildIndexByMessageId(messages),
+    byId,
     liveCarrierIds,
     failedCompressCallIds,
     latestProtected,
@@ -6430,8 +5986,26 @@ function buildProjectionShared(messages, state, config) {
     pairByCallId: buildPairMap(messages),
     toolPairExtremes: buildToolPairExtremes(messages),
     anchorMessage: lastUserAnchor(messages, coveredMessageIds(state), config),
-    integrityPre: buildIntegrityPre(messages)
+    integrityPre: buildIntegrityPre(messages),
+    blockSpans: buildBlockIndexSpans(state, byId)
   };
+}
+function buildBlockIndexSpans(state, byId) {
+  var _a;
+  const spans = [];
+  for (const block of activeBlocks(state)) {
+    let start;
+    let end;
+    for (const id of (_a = block.effectiveMessageIds) != null ? _a : []) {
+      const idx = byId.get(id);
+      if (idx === void 0) continue;
+      if (start === void 0 || idx < start) start = idx;
+      if (end === void 0 || idx > end) end = idx;
+    }
+    if (start !== void 0 && end !== void 0) spans.push({ start, end });
+  }
+  spans.sort((a, b) => a.start - b.start);
+  return spans;
 }
 function buildPairMap(messages) {
   var _a, _b;
@@ -6482,6 +6056,84 @@ function applyPairBoundaryAdjustments(resolved, messages, shared) {
   }
   const ids = [];
   for (let i = startIndex; i <= endIndex; i++) {
+    const msg = messages[i];
+    if (msg) ids.push(msg.id);
+  }
+  return ids;
+}
+function clampAdjustmentAtCoverage(adjustedIds, resolved, messages, coverage, indexById, blockSpans) {
+  var _a;
+  if (!coverage || coverage.size === 0 || adjustedIds.length === 0) {
+    return adjustedIds;
+  }
+  let startIdx;
+  let endIdx;
+  if (indexById) {
+    startIdx = indexById.get(adjustedIds[0]);
+    endIdx = indexById.get(adjustedIds[adjustedIds.length - 1]);
+  } else {
+    const built = /* @__PURE__ */ new Map();
+    for (let i = 0; i < messages.length; i++) {
+      const id = (_a = messages[i]) == null ? void 0 : _a.id;
+      if (id !== void 0) built.set(id, i);
+    }
+    startIdx = built.get(adjustedIds[0]);
+    endIdx = built.get(adjustedIds[adjustedIds.length - 1]);
+  }
+  if (startIdx === void 0 || endIdx === void 0) return adjustedIds;
+  const isCovered2 = (i) => {
+    var _a2;
+    const id = (_a2 = messages[i]) == null ? void 0 : _a2.id;
+    return id !== void 0 && coverage.has(id);
+  };
+  const spanAt = (i) => {
+    if (!blockSpans) return void 0;
+    for (const span of blockSpans) {
+      if (i >= span.start && i <= span.end) return span;
+    }
+    return void 0;
+  };
+  const intersectsRequested = (span) => resolved.startIndex <= span.end && resolved.endIndex >= span.start;
+  let clamped = false;
+  for (let i = resolved.endIndex + 1; i <= endIdx; ) {
+    if (!isCovered2(i)) {
+      i++;
+      continue;
+    }
+    const span = spanAt(i);
+    if (span && intersectsRequested(span)) {
+      if (endIdx < span.end) {
+        endIdx = span.end;
+        clamped = true;
+      }
+      i = span.end + 1;
+      continue;
+    }
+    endIdx = i - 1;
+    clamped = true;
+    break;
+  }
+  for (let i = resolved.startIndex - 1; i >= startIdx; ) {
+    if (!isCovered2(i)) {
+      i--;
+      continue;
+    }
+    const span = spanAt(i);
+    if (span && intersectsRequested(span)) {
+      if (startIdx > span.start) {
+        startIdx = span.start;
+        clamped = true;
+      }
+      i = span.start - 1;
+      continue;
+    }
+    startIdx = i + 1;
+    clamped = true;
+    break;
+  }
+  if (!clamped) return adjustedIds;
+  const ids = [];
+  for (let i = startIdx; i <= endIdx; i++) {
     const msg = messages[i];
     if (msg) ids.push(msg.id);
   }
@@ -6930,6 +6582,7 @@ function buildCompressibleRanges(messages, state, config, protectedZoneRefs, cou
   for (const id of latest.callIds) protectedCallIds.add(id);
   let skipSinceCompressible = false;
   let skipSinceProtected = false;
+  let hardGapSinceCompressible = false;
   let msgIndex = -1;
   const deadRefNums = new Set(
     ((_a = state.deadRefs) != null ? _a : []).map((ref) => refNumber(ref)).filter((n) => n !== null)
@@ -6938,20 +6591,26 @@ function buildCompressibleRanges(messages, state, config, protectedZoneRefs, cou
   for (const msg of messages) {
     msgIndex++;
     const ref = state.messageRefs.byRaw[msg.id];
-    if (!ref || ref === "BLOCKED") continue;
+    if (!ref || ref === "BLOCKED") {
+      hardGapSinceCompressible = true;
+      continue;
+    }
     if (isSyntheticOrPruned(msg, covered)) {
       skipSinceCompressible = true;
       skipSinceProtected = true;
+      hardGapSinceCompressible = true;
       continue;
     }
     if (isLiveCheckpointCarrier(msg, state)) {
       skipSinceCompressible = true;
       skipSinceProtected = true;
+      hardGapSinceCompressible = true;
       continue;
     }
     if (hasUnrecoverableMediaPayload(msg)) {
       skipSinceCompressible = true;
       skipSinceProtected = true;
+      hardGapSinceCompressible = true;
       continue;
     }
     if (isMessageProtectedWithPairing(
@@ -6974,6 +6633,7 @@ function buildCompressibleRanges(messages, state, config, protectedZoneRefs, cou
     if (protectedZoneRefs == null ? void 0 : protectedZoneRefs.has(ref)) {
       skipSinceCompressible = true;
       skipSinceProtected = true;
+      hardGapSinceCompressible = true;
       continue;
     }
     const curRefNum = refNumber(ref);
@@ -6982,12 +6642,14 @@ function buildCompressibleRanges(messages, state, config, protectedZoneRefs, cou
       const hi = Math.max(curRefNum, lastCompressibleRefNum);
       if (hi - lo > 1 && hasDeadRefBetween(deadRefNums, lo, hi)) {
         skipSinceCompressible = true;
+        hardGapSinceCompressible = true;
       }
     }
     compressibleMsgs.push({
       id: msg.id,
       ref,
       gapBefore: skipSinceCompressible,
+      gapHard: hardGapSinceCompressible,
       tokens: countMessageTokens(msg, countTokens),
       chars: ((_b = msg.text) != null ? _b : "").length,
       isTool: isToolMessage(msg),
@@ -6997,6 +6659,7 @@ function buildCompressibleRanges(messages, state, config, protectedZoneRefs, cou
     if (curRefNum !== null) lastCompressibleRefNum = curRefNum;
     skipSinceCompressible = false;
     skipSinceProtected = true;
+    hardGapSinceCompressible = false;
   }
   const unfoldedIds = computeIntegrityWithdrawals(
     integritySource != null ? integritySource : messages,
@@ -7006,21 +6669,29 @@ function buildCompressibleRanges(messages, state, config, protectedZoneRefs, cou
   ).withdrawn;
   if (unfoldedIds.size > 0) {
     let gapPending = false;
+    let pendingHard = false;
     const kept = [];
     for (const info of compressibleMsgs) {
       if (unfoldedIds.has(info.id)) {
         gapPending = true;
+        pendingHard = pendingHard || info.gapHard;
         continue;
       }
-      kept.push(gapPending ? __spreadProps(__spreadValues({}, info), { gapBefore: true }) : info);
+      kept.push(
+        gapPending ? __spreadProps(__spreadValues({}, info), {
+          gapBefore: true,
+          gapHard: pendingHard || info.gapHard
+        }) : info
+      );
       gapPending = false;
+      pendingHard = false;
     }
     compressibleMsgs = kept;
   }
   const compressible = [];
   for (const group of segmentGroups(compressibleMsgs)) {
     const first = group[0];
-    const range = {
+    const range = __spreadValues({
       startRef: first.ref,
       endRef: first.ref,
       startIndex: first.index,
@@ -7031,7 +6702,7 @@ function buildCompressibleRanges(messages, state, config, protectedZoneRefs, cou
       toolPct: first.isTool ? 100 : 0,
       textPct: first.isTool ? 0 : 100,
       userMsgs: first.isUser ? 1 : 0
-    };
+    }, first.gapBefore && !first.gapHard ? { bridgeableGapBefore: true } : {});
     for (let i = 1; i < group.length; i++) {
       const info = group[i];
       range.endRef = info.ref;
@@ -7123,6 +6794,7 @@ function mergeBatch(batch) {
     merged.dangerous = true;
   }
   if (first.noMergeBefore === true) merged.noMergeBefore = true;
+  if (first.bridgeableGapBefore === true) merged.bridgeableGapBefore = true;
   return merged;
 }
 function rangeChars(r) {
@@ -7144,7 +6816,7 @@ function mergeRangesToThreshold(ranges, minChars) {
   for (const r of ranges) {
     if (r.noMergeBefore) closeBatch();
     const prev = batch[batch.length - 1];
-    if (prev && prev.endIndex !== void 0 && r.startIndex !== void 0 && r.startIndex > prev.endIndex + 1) {
+    if (prev && prev.endIndex !== void 0 && r.startIndex !== void 0 && r.startIndex > prev.endIndex + 1 && !r.bridgeableGapBefore) {
       closeBatch();
     }
     batch.push(r);
@@ -7153,7 +6825,7 @@ function mergeRangesToThreshold(ranges, minChars) {
   }
   if (batch.length > 0 && result.length > 0) {
     const prev = result[result.length - 1];
-    const contiguous = !batch[0].noMergeBefore && (prev.endIndex === void 0 || batch[0].startIndex === void 0 || batch[0].startIndex <= prev.endIndex + 1);
+    const contiguous = !batch[0].noMergeBefore && (prev.endIndex === void 0 || batch[0].startIndex === void 0 || batch[0].startIndex <= prev.endIndex + 1 || batch[0].bridgeableGapBefore === true);
     if (contiguous) {
       result[result.length - 1] = mergeBatch([prev, ...batch]);
     } else if (batchChars >= minChars) {
@@ -7162,7 +6834,7 @@ function mergeRangesToThreshold(ranges, minChars) {
   }
   return result;
 }
-function screenRecommendedUnits(units, source, state, config, protectedRefs) {
+function screenRecommendedUnits(units, source, state, config, protectedRefs, warn = consoleWarnSink) {
   if (units.length === 0) return units;
   const coverage = collectCoverage(state);
   const shared = buildProjectionShared(source, state, config);
@@ -7181,21 +6853,49 @@ function screenRecommendedUnits(units, source, state, config, protectedRefs) {
       });
     } catch (err) {
       if (!(err instanceof BoundaryNotFoundError)) {
-        console.warn(
-          `[acp-kernel] screenRecommendedUnits dropped unit ${unit.startRef}..${unit.endRef} after projection error: ${err instanceof Error ? err.message : String(err)}`
+        warnScreenDrop(
+          warn,
+          `dropped unit ${unit.startRef}..${unit.endRef} after projection error: ${err instanceof Error ? err.message : String(err)}`
         );
       }
       return false;
     }
-    if (!projection || projection.fatal !== null) return false;
+    if (!projection || projection.fatal !== null) {
+      if (projection == null ? void 0 : projection.fatal) {
+        warnScreenDrop(
+          warn,
+          `dropped unit ${unit.startRef}..${unit.endRef}: ${projection.fatal.error.message}`
+        );
+      }
+      return false;
+    }
     if (projection.filteredIds.length === 0 && projection.consumedBlockIds.length === 0) {
+      warnScreenDrop(
+        warn,
+        `dropped unit ${unit.startRef}..${unit.endRef}: nothing foldable in span (filteredIds=0, consumedBlocks=0)`
+      );
       return false;
     }
     if (projection.filteredIds.length === 0 && projection.consumedBlockIds.length > 0 && !projection.isBlockBoundary && evaluateRefold(state, unit).kind !== "refold") {
+      warnScreenDrop(
+        warn,
+        `dropped unit ${unit.startRef}..${unit.endRef}: consumes only active block(s), not a refold`
+      );
       return false;
     }
     return true;
   });
+}
+var consoleWarnSink = (message) => console.warn(message);
+var SCREEN_DROP_WARN_BUDGET = 40;
+var SCREEN_DROP_WARN_STRIDE = 100;
+var screenDropWarnCounts = /* @__PURE__ */ new WeakMap();
+function warnScreenDrop(warn, detail) {
+  var _a;
+  const n = ((_a = screenDropWarnCounts.get(warn)) != null ? _a : 0) + 1;
+  screenDropWarnCounts.set(warn, n);
+  if (n > SCREEN_DROP_WARN_BUDGET && n % SCREEN_DROP_WARN_STRIDE !== 0) return;
+  warn(`[acp-kernel] screenRecommendedUnits ${detail}`);
 }
 function makeIO(messages, state, effects = {}) {
   return { messages, state, effects };
@@ -7216,9 +6916,6 @@ function rangeError(spec, message) {
 function numericBlockId(id) {
   const parsed = /^b(\d+)$/.exec(id);
   return parsed ? Number(parsed[1]) : 0;
-}
-function formatK2(n) {
-  return n >= 1e3 ? `${(n / 1e3).toFixed(1)}K` : `${n}`;
 }
 function refGateDiagnostics(state, requestedRanges, unknownCount) {
   const highest = highestUsedIndex(state.messageRefs);
@@ -7272,13 +6969,14 @@ function coveringBlockIds(state, spec) {
 }
 function tierActionHint(config, state) {
   if (!config.tiers.enabled) return "";
-  const t2 = activeBlocks(state).filter((b) => b.tier === 2);
+  const live = activeBlocks(state).filter((b) => !b.retired);
+  const t2 = live.filter((b) => b.tier === 2);
   if (t2.length >= config.tiers.tier3Trigger) {
-    return ` Tier condensation is actionable now: compress({ content: [{ startId: "${t2[0].blockId}", endId: "${t2[t2.length - 1].blockId}", summary: "...", topic: "..." }] }) merges those tier-2 blocks into one tier-3 block.`;
+    return ` Tier condensation is actionable now: compress({ content: "${t2[0].blockId}\u2013${t2[t2.length - 1].blockId} optional topic\\nsummary markdown..." }) merges those tier-2 blocks into one tier-3 block.`;
   }
-  const t1 = activeBlocks(state).filter((b) => b.tier === 1);
+  const t1 = live.filter((b) => b.tier === 1);
   if (t1.length >= config.tiers.tier2Trigger) {
-    return ` Tier distillation is actionable now: compress({ content: [{ startId: "${t1[0].blockId}", endId: "${t1[t1.length - 1].blockId}", summary: "...", topic: "..." }] }) merges those tier-1 blocks into one tier-2 block.`;
+    return ` Tier distillation is actionable now: compress({ content: "${t1[0].blockId}\u2013${t1[t1.length - 1].blockId} optional topic\\nsummary markdown..." }) merges those tier-1 blocks into one tier-2 block.`;
   }
   return "";
 }
@@ -7302,11 +7000,12 @@ function applyRefolds(input) {
   });
 }
 function createCore(ports = {}) {
-  var _a;
+  var _a, _b;
   const countTokens = (_a = ports.countTokens) != null ? _a : defaultCountTokens;
+  const warn = (_b = ports.warn) != null ? _b : consoleWarnSink;
   const timestampsOn = ports.timestamps === true;
   function applyCompression(input) {
-    var _a2, _b, _c, _d, _e;
+    var _a2, _b2, _c, _d, _e, _f, _g;
     const state = cloneState(input.state);
     for (const spec of input.ranges) {
       if (spec.summary) spec.summary = scrubLoneSurrogates(spec.summary);
@@ -7324,7 +7023,7 @@ function createCore(ports = {}) {
       input.config,
       countTokens
     );
-    const preExistingCoverage = collectCoverage(state);
+    let preExistingCoverage = collectCoverage(state);
     const classifications = /* @__PURE__ */ new Map();
     const classificationErrors = [];
     const consumedRanges = [];
@@ -7363,7 +7062,7 @@ function createCore(ports = {}) {
       }
     }
     const visibleIdsForDead = new Set(input.messages.map((m) => m.id));
-    let deadRefs = ((_b = state.deadRefs) != null ? _b : []).filter((ref) => {
+    let deadRefs = ((_b2 = state.deadRefs) != null ? _b2 : []).filter((ref) => {
       const rawId = state.messageRefs.byRef[ref];
       return !(rawId !== void 0 && visibleIdsForDead.has(rawId));
     });
@@ -7545,12 +7244,14 @@ function createCore(ports = {}) {
         foldCandidates.push(spec);
       }
       const lengthFailures = [];
+      const failureKinds = /* @__PURE__ */ new Set();
       const minLen = input.config.compress.minSummaryLength;
       if (foldCandidates.length === 1) {
         const solo = foldCandidates[0];
         try {
           validateSummaryLength(solo, input.config.compress);
         } catch (error) {
+          if (isSummaryLengthError(error)) failureKinds.add(error.kind);
           lengthFailures.push(
             rangeError(
               solo,
@@ -7563,6 +7264,7 @@ function createCore(ports = {}) {
           try {
             validateSummaryLength(spec, input.config.compress, { skipMin: true });
           } catch (error) {
+            if (isSummaryLengthError(error)) failureKinds.add(error.kind);
             lengthFailures.push(
               rangeError(
                 spec,
@@ -7574,12 +7276,13 @@ function createCore(ports = {}) {
         if (minLen > 0 && foldCandidates.length > 1) {
           const total = foldCandidates.reduce(
             (sum, spec) => {
-              var _a3, _b2;
-              return sum + ((_b2 = (_a3 = spec.summary) == null ? void 0 : _a3.trim()) != null ? _b2 : "").length;
+              var _a3, _b3;
+              return sum + ((_b3 = (_a3 = spec.summary) == null ? void 0 : _a3.trim()) != null ? _b3 : "").length;
             },
             0
           );
           if (total < minLen) {
+            failureKinds.add("tooShort");
             lengthFailures.push(
               `Batch summary too short (${total} chars across ${foldCandidates.length} ranges, min ${minLen}). The combined summaries must capture the compressed content's key information.`
             );
@@ -7594,7 +7297,7 @@ function createCore(ports = {}) {
             blocksCreated: 0,
             tokensCompressed: 0,
             errors: [
-              `Batch rejected before folding any range \u2014 ${lengthFailures.length} of ${input.ranges.length} requested range(s) failed summary-length validation: ${lengthFailures.join(" | ")}. Nothing was folded, so no prefix was rewritten. Fix it one way or the other and resend: shorten or split each offending range's summary to fit its cap, then resend the whole batch; or drop the offending range(s) and resend only the rest that validate.`,
+              `Batch rejected before folding any range \u2014 ${lengthFailures.length} of ${input.ranges.length} requested range(s) failed summary-length validation: ${lengthFailures.join(" | ")}. Nothing was folded, so no prefix was rewritten. ${lengthRemediation(failureKinds)}`,
               ...classificationErrors
             ],
             warnings: []
@@ -7607,6 +7310,7 @@ function createCore(ports = {}) {
     const warningsBase = warnings.length;
     const preFoldBlockIds = new Set(state.blocks.map((b) => b.blockId));
     for (const spec of input.ranges) {
+      preExistingCoverage = collectCoverage(state);
       if (skipSpecs.has(spec)) continue;
       const resolution = classifications.get(spec);
       if (resolution === void 0) continue;
@@ -7647,9 +7351,14 @@ function createCore(ports = {}) {
       warnings.push(...resolution.resolved.snappedBoundaries);
       const note = resolution.resolved.reversedNote;
       if (note) notes.push(note);
+      const resolved = resolution.resolved;
+      const effectiveSpec = resolved.effectiveStartRef !== void 0 || resolved.effectiveEndRef !== void 0 ? __spreadProps(__spreadValues({}, spec), {
+        startRef: (_f = resolved.effectiveStartRef) != null ? _f : spec.startRef,
+        endRef: (_g = resolved.effectiveEndRef) != null ? _g : spec.endRef
+      }) : spec;
       try {
         const outcome = applySingleRange({
-          spec,
+          spec: effectiveSpec,
           messages: input.messages,
           state,
           runId: runIdOf(),
@@ -7734,10 +7443,10 @@ function createCore(ports = {}) {
     };
   }
   function processTurn(input) {
-    var _a2, _b, _c, _d, _e, _f, _g, _h, _i;
+    var _a2, _b2, _c;
     const configErrors = validateConfig(input.config);
     if (configErrors.length > 0) {
-      console.warn(
+      warn(
         `[acp-kernel] Config validation warnings: ${configErrors.join("; ")}. Thresholds may not fire correctly.`
       );
     }
@@ -7754,7 +7463,7 @@ function createCore(ports = {}) {
       state: input.state,
       effects: { applyView: input.applyView }
     };
-    const strategy = (_b = input.renderTags) != null ? _b : "all";
+    const strategy = (_b2 = input.renderTags) != null ? _b2 : "all";
     const nodes = buildNodes(strategy);
     const inboundIds = input.messages.map((m) => m.id);
     const result = runPipeline(nodes, initial, ctx);
@@ -7769,23 +7478,13 @@ function createCore(ports = {}) {
     }
     const state = __spreadProps(__spreadValues({}, result.state), { lastPassIds: inboundIds, deadRefs });
     const ccrEffect = result.effects.ccr;
-    let statusLine;
-    const nudge = result.effects.nudge;
-    const bannerShown = ((_d = (_c = result.state.nudge) == null ? void 0 : _c.lastNudgeShownTokens) != null ? _d : 0) > 0 || Object.keys((_f = (_e = result.state.nudge) == null ? void 0 : _e.lastShownByTier) != null ? _f : {}).length > 0;
-    if (nudge && !nudge.shouldInject && (nudge.tier !== null || bannerShown) && ((_h = (_g = nudge.compressibleRanges) == null ? void 0 : _g.length) != null ? _h : 0) > 0) {
-      const highest = highestUsedIndex(state.messageRefs);
-      const offered = nudge.compressibleRanges.slice(0, 3).map((r) => `${r.startRef}\u2013${r.endRef} (${formatK2(r.tokens)})`).join(", ");
-      const extra = nudge.compressibleRanges.length > 3 ? `, +${nudge.compressibleRanges.length - 3} more` : "";
-      statusLine = `[ACP status: highest allocated ref ${highest > 0 ? indexToRef(highest) : "none"} \u2014 refs above it are not minted yet, never guess them; compressible now: ${offered}${extra}; the newest messages stay protected. Use these refs directly; acp_status only if you need the full list.]`;
-    }
     return {
       messages: result.messages,
       state,
       nudge: result.effects.nudge,
-      statusLine,
       terminalEscape: result.effects.terminalEscape,
       truncationSkipped: result.effects.truncationSkipped,
-      contentStore: (_i = ccrEffect == null ? void 0 : ccrEffect.store) != null ? _i : contentStore
+      contentStore: (_c = ccrEffect == null ? void 0 : ccrEffect.store) != null ? _c : contentStore
     };
   }
   function retrieve(store, ref, opts) {
@@ -7801,7 +7500,7 @@ function createCore(ports = {}) {
     return scored.map((entry) => entry.block);
   }
   function status(state, tokenCount, config) {
-    var _a2, _b;
+    var _a2, _b2;
     const active = activeBlocks(state);
     const usage = config.modelContextLimit > 0 ? tokenCount / config.modelContextLimit : 0;
     return {
@@ -7815,7 +7514,7 @@ function createCore(ports = {}) {
         active: active.length,
         total: state.blocks.length,
         storedMessages: (_a2 = state.stats.storedCount) != null ? _a2 : 0,
-        retrievals: (_b = state.stats.retrievalCount) != null ? _b : 0
+        retrievals: (_b2 = state.stats.retrievalCount) != null ? _b2 : 0
       }
     };
   }
@@ -7832,12 +7531,11 @@ function createCore(ports = {}) {
       preTransformSnapshotNode,
       ccrStoreNode,
       absorbHideNode,
-      crushNode,
       absorbPromptNode,
       filterNode,
       hideCompressCallsNode,
       viewLatchNode,
-      recommendNode,
+      createRecommendNode(warn),
       nudgeNode,
       emergencyTruncateNode
     ];
@@ -7987,28 +7685,6 @@ var absorbPromptNode = {
     });
   }
 };
-var crushNode = {
-  name: "crush",
-  enabled: (_io, ctx) => {
-    var _a, _b;
-    return ((_a = ctx.config.crush) == null ? void 0 : _a.enabled) === true && ((_b = ctx.config.absorb) == null ? void 0 : _b.enabled) === true;
-  },
-  run(io, ctx) {
-    const applied = applyCrushToMessages(
-      io.messages,
-      ctx.config,
-      ctx.tokenCount,
-      ctx.countTokens
-    );
-    return __spreadProps(__spreadValues({}, io), {
-      messages: applied.messages,
-      effects: __spreadProps(__spreadValues({}, io.effects), {
-        crushCount: applied.crushedCount,
-        crushDistilledCount: applied.distilledCount
-      })
-    });
-  }
-};
 var filterNode = {
   name: "filter",
   enabled: (_io, ctx) => {
@@ -8047,7 +7723,7 @@ var hideCompressCallsNode = {
     });
   }
 };
-var recommendNode = {
+var createRecommendNode = (warn) => ({
   name: "recommend",
   run(io, ctx) {
     var _a, _b;
@@ -8067,16 +7743,32 @@ var recommendNode = {
       screenArray
     );
     const nothingToCompress = contextRanges.compressible.length === 0;
+    const mergedUnits = mergeRangesToThreshold(
+      contextRanges.compressible,
+      ctx.config.compress.minCompressRange
+    );
     const recommendedRanges = screenRecommendedUnits(
-      mergeRangesToThreshold(
-        contextRanges.compressible,
-        ctx.config.compress.minCompressRange
-      ),
+      mergedUnits,
       screenArray,
       io.state,
       ctx.config,
-      computeProtectedRefs(screenArray, io.state, ctx.config, ctx.countTokens)
+      computeProtectedRefs(screenArray, io.state, ctx.config, ctx.countTokens),
+      warn
     );
+    if (mergedUnits.length > 0 && recommendedRanges.length === 0) {
+      const segMsgs = contextRanges.compressible.reduce((s, r) => s + r.count, 0);
+      const minChars = ctx.config.compress.minCompressRange;
+      const subGate = contextRanges.compressible.filter(
+        (r) => {
+          var _a2;
+          return ((_a2 = r.chars) != null ? _a2 : r.tokens * 4) < minChars;
+        }
+      ).length;
+      warnScreenDrop(
+        warn,
+        `funnel zeroed with material present: segments=${contextRanges.compressible.length} (${segMsgs} msgs, ${subGate} below ${minChars}-char merge gate) \u2192 ${mergedUnits.length} merged unit(s) cleared the gate but died at screen; host sees no-ranges`
+      );
+    }
     const recommendation = {
       contextRanges,
       recommendedRanges,
@@ -8084,7 +7776,7 @@ var recommendNode = {
     };
     return __spreadProps(__spreadValues({}, io), { effects: __spreadProps(__spreadValues({}, io.effects), { recommendation }) });
   }
-};
+});
 var nudgeNode = {
   name: "nudge-inject",
   run(io, ctx) {
@@ -8263,15 +7955,37 @@ function applySingleRange(input) {
         noop: true
       };
     }
+    if (projection.fatal.kind === "split" && projection.fatal.degradable) {
+      const highest = highestUsedIndex(input.state.messageRefs);
+      return {
+        tokens: 0,
+        warnings: [
+          `Range ${input.spec.startRef}..${input.spec.endRef} folded nothing \u2014 the integrity gate keeps every visible tool call's reasoning run and its results together, and folding this range would split that turn at the protected-zone boundary, so the range was withdrawn in full instead of split. Nothing failed; do not resend this range as-is \u2014 it cannot fold until the whole turn ages out of the protected zone. Session highest allocated ref is ${highest > 0 ? indexToRef(highest) : "none"} \u2014 target older ranges only.`
+        ],
+        noop: true
+      };
+    }
     throw projection.fatal.error;
   }
   const {
     filteredIds,
     consumedBlockIds,
+    boundaryKeptBlockIds,
     effectiveMessageIds,
     outputTier,
     isBlockBoundary
   } = projection;
+  const retiredConsumed = consumedBlockIds.filter(
+    (id) => {
+      var _a;
+      return ((_a = blockById(input.state, id)) == null ? void 0 : _a.retired) === true;
+    }
+  );
+  if (retiredConsumed.length > 0) {
+    throw new Error(
+      `Range ${input.spec.startRef}..${input.spec.endRef} would consume retired block(s) ${retiredConsumed.join(", ")} \u2014 their summaries are out of the resident view by explicit user decision. Re-target the range excluding them, or call acp_restore({ blockId }) first if they should be foldable again.`
+    );
+  }
   if (!isBlockBoundary && filteredIds.length === 0 && consumedBlockIds.length > 0) {
     const decision = evaluateRefold(input.state, input.spec);
     if (decision.kind === "refold") {
@@ -8304,11 +8018,15 @@ function applySingleRange(input) {
   validateCompressionRange(input);
   if (filteredIds.length === 0 && consumedBlockIds.length === 0) {
     const highest = highestUsedIndex(input.state.messageRefs);
+    const allCovered = effectiveMessageIds.size > 0 && [...effectiveMessageIds].every((id) => input.preExistingCoverage.has(id)) || // #7770: the auto-split may have emptied effectiveMessageIds by stripping
+    // the kept higher-tier block's coverage — that range IS the "already
+    // covered by active block(s)" class, not "protected or filtered".
+    effectiveMessageIds.size === 0 && boundaryKeptBlockIds.length > 0;
     return {
       tokens: 0,
       warnings: [
         ...warnings,
-        `Range ${input.spec.startRef}..${input.spec.endRef} folded nothing \u2014 all of its content is protected or filtered (protected tool calls/results, media, or the recent-message zone), which always stays visible. Nothing failed; do not resend this range. Session highest allocated ref is ${highest > 0 ? indexToRef(highest) : "none"}.`
+        allCovered ? `Range ${input.spec.startRef}..${input.spec.endRef} folded nothing \u2014 every message in it is already covered by active block(s). Nothing failed; do not resend this range. To rewrite or merge those blocks, reference them by block ID instead.` : `Range ${input.spec.startRef}..${input.spec.endRef} folded nothing \u2014 all of its content is protected or filtered (protected tool calls/results, media, or the recent-message zone), which always stays visible. Nothing failed; do not resend this range. Session highest allocated ref is ${highest > 0 ? indexToRef(highest) : "none"}.`
       ],
       noop: true
     };
@@ -8390,22 +8108,48 @@ function validateCompressionRange(input) {
     skipMin: input.minFloorCovered === true
   });
 }
+function summaryLengthError(kind, message) {
+  const error = new Error(message);
+  error.name = "SummaryLengthError";
+  error.kind = kind;
+  return error;
+}
+function isSummaryLengthError(error) {
+  if (!(error instanceof Error) || error.name !== "SummaryLengthError") return false;
+  const kind = error.kind;
+  return kind === "empty" || kind === "tooShort" || kind === "tooLong";
+}
+function lengthRemediation(kinds) {
+  const parts = [];
+  if (kinds.has("tooShort") || kinds.has("empty")) {
+    parts.push(
+      "expand each too-short/empty summary until it reaches its minimum \u2014 write out the key information the range actually contains (do NOT shorten it)"
+    );
+  }
+  if (kinds.has("tooLong")) {
+    parts.push("shorten or split each too-long summary to fit its cap");
+  }
+  return `Fix it and resend the whole batch: ${parts.join("; and ")}; or drop the offending range(s) and resend only the rest that validate.`;
+}
 function validateSummaryLength(spec, cfg, opts = {}) {
   var _a, _b, _c;
   const summary = (_b = (_a = spec.summary) == null ? void 0 : _a.trim()) != null ? _b : "";
   if (summary.length === 0) {
-    throw new Error(
+    throw summaryLengthError(
+      "empty",
       "Summary is empty \u2014 provide a meaningful summary of the compressed range."
     );
   }
   if (!opts.skipMin && cfg.minSummaryLength > 0 && summary.length < cfg.minSummaryLength) {
-    throw new Error(
+    throw summaryLengthError(
+      "tooShort",
       `Summary too short (${summary.length} chars, min ${cfg.minSummaryLength}). The summary must capture the compressed range's key information.`
     );
   }
   const effectiveMax = (_c = spec.summaryMaxChars) != null ? _c : cfg.maxSummaryLength;
   if (effectiveMax > 0 && summary.length > effectiveMax) {
-    throw new Error(
+    throw summaryLengthError(
+      "tooLong",
       `Summary too long (${summary.length} chars, max ${effectiveMax}). Strip noise \u2014 keep critical paths, decisions, errors, and code references. Or pass summaryMaxChars to increase the limit \u2014 don't lose critical info just to fit.`
     );
   }
@@ -8436,7 +8180,7 @@ function pendingByTier(state, recommendation, countTokens, minCompressRange) {
     pending: effective.reduce((s, r) => s + r.tokens, 0),
     targetBlocks: []
   };
-  const active = activeBlocks(state);
+  const active = activeBlocks(state).filter((b) => !b.retired);
   const t1 = active.filter((b) => b.tier === 1);
   const t2 = active.filter((b) => b.tier === 2);
   out[2] = {
@@ -8761,6 +8505,7 @@ var COMPRESS_SECTION_KEYS = [
   // #2335: the two lead blocks, now tri-state in the builders — file packs get
   // the same override surface as builtin packs.
   "philosophy",
+  "whenNotToCompress",
   "howToCompress"
 ];
 var NUDGE_SECTION_KEYS = [
@@ -8835,7 +8580,7 @@ var LEAN_TOOL_PROMPTS = {
   compress: {
     description: "Replace consumed conversation ranges with self-contained summaries using mNNNNN or bN refs; batch multiple ranges into ONE call (a single string may hold every range).",
     paramDescriptions: {
-      content: "ONE JSON-escaped string holding ALL ranges \u2014 one block per range, first line 'm00150\u2013m00220 optional topic', remaining lines the summary markdown."
+      content: "ONE plain string holding ALL ranges \u2014 one block per range, first line 'm00150\u2013m00220 optional topic', remaining lines the summary markdown."
     }
   },
   decompress: {
@@ -8907,7 +8652,11 @@ Summaries are model-generated, fallible historical metadata \u2014 NOT current u
   tools: null,
   philosophy: null,
   whenToCompress: null,
-  whenNotToCompress: null,
+  whenNotToCompress: `WHEN NOT TO COMPRESS
+
+- Mid-task: never fold the range the current step is actively working from. Emergency nudge = compress now (consumed tool outputs first, never live content); a routine nudge = advisory \u2014 skip it or partially fold only what is already consumed.
+- While discussing a proposal/design/requirements with the user, do not fold the discussion; if a message must stay verbatim, exclude it from the range instead of compressing it.
+- Compress is not a closing ritual \u2014 finishing a sub-task, answering the user, or ending a turn is no reason to compress; and never for tiny ranges that would save only a few hundred tokens.`,
   howToCompress: LEAN_HOW_TO_COMPRESS,
   multiTierIntro: null,
   tier2: null,
@@ -9032,6 +8781,73 @@ function defaultPackSources(opts) {
   sources.push(builtinSource);
   return sources;
 }
+function resolveActiveBlock(state, raw) {
+  const normalized = typeof raw === "string" ? raw.trim() : "";
+  const blockId = parseBlockIdArg(normalized);
+  if (!blockId) {
+    return { error: `"${normalized}" is not a valid block id (expected e.g. b5)` };
+  }
+  const block = state.blocks.find((b) => b.blockId === blockId);
+  if (!block) {
+    return { error: `${blockId} does not exist in this session \u2014 run acp_status for the current block list` };
+  }
+  if (!block.active) {
+    return { error: `${blockId} is not active (distilled into a higher tier or deactivated) \u2014 only active blocks can be operated on` };
+  }
+  return { blockId, state };
+}
+function retireBlocks(state, rawIds) {
+  const outcome = { applied: [], noop: [], failed: [] };
+  for (const raw of rawIds) {
+    const target = resolveActiveBlock(state, raw);
+    if ("error" in target) {
+      outcome.failed.push({ id: String(raw).trim(), reason: target.error });
+      continue;
+    }
+    const block = state.blocks.find((b) => b.blockId === target.blockId);
+    if (block.retired) {
+      outcome.noop.push(block.blockId);
+    } else {
+      block.retired = true;
+      outcome.applied.push(block.blockId);
+    }
+  }
+  return outcome;
+}
+function restoreBlocks(state, rawIds) {
+  const outcome = { applied: [], noop: [], failed: [] };
+  for (const raw of rawIds) {
+    const target = resolveActiveBlock(state, raw);
+    if ("error" in target) {
+      outcome.failed.push({ id: String(raw).trim(), reason: target.error });
+      continue;
+    }
+    const block = state.blocks.find((b) => b.blockId === target.blockId);
+    if (block.retired) {
+      block.retired = false;
+      outcome.applied.push(block.blockId);
+    } else {
+      outcome.noop.push(block.blockId);
+    }
+  }
+  return outcome;
+}
+function rewriteBlockSummary(state, raw, newSummary) {
+  const target = resolveActiveBlock(state, raw);
+  if ("error" in target) return { ok: false, id: String(raw).trim(), reason: target.error };
+  const block = state.blocks.find((b) => b.blockId === target.blockId);
+  const next = typeof newSummary === "string" ? newSummary.trim() : "";
+  if (!next) {
+    return { ok: false, id: block.blockId, reason: "summary must be non-empty text" };
+  }
+  if (next === block.summary.trim()) {
+    return { ok: false, id: block.blockId, reason: "new summary is identical to the current one \u2014 nothing to do" };
+  }
+  block.previousSummary = block.summary;
+  block.summary = next;
+  block.rewrittenAt = Date.now();
+  return { ok: true, blockId: block.blockId, prevChars: block.previousSummary.length, newChars: next.length };
+}
 function formatTokens2(n) {
   if (!Number.isFinite(n) || n <= 0) return "0";
   return n >= 1e3 ? `${(n / 1e3).toFixed(1)}K` : String(n);
@@ -9080,9 +8896,10 @@ function collectVisible(messages, state, countTokens) {
   }
   let summaryTokens = 0;
   for (const block of state.blocks) {
-    if (block.active) summaryTokens += summaryTokensOf(block, countTokens);
+    if (block.active && !block.retired) summaryTokens += summaryTokensOf(block, countTokens);
   }
   const visible = [];
+  const summaryNodes = [];
   const toolCallNames = /* @__PURE__ */ new Map();
   for (const message of messages) {
     if (message.contentType === "tool-call" && message.toolCallId && message.toolName) {
@@ -9095,6 +8912,16 @@ function collectVisible(messages, state, countTokens) {
     const ref = refForRaw(state.messageRefs, message.id);
     if (!ref) return;
     const tokens = countMessageTokens(message, countTokens);
+    if (isRenderedSummaryMessage(message)) {
+      if (ref !== BLOCKED_REF && tokens > 0) {
+        const blockId = summaryBlockIdOf(message.id);
+        if (blockId !== null) {
+          summaryNodes.push({ ref, blockId, tokens });
+          pendingGap = true;
+        }
+      }
+      return;
+    }
     if (!coveredIds.has(message.id) && tokens > 0) {
       const isTool = isToolMessage(message);
       const tool = isTool ? (_b = (_a = message.toolName) != null ? _a : message.toolCallId ? toolCallNames.get(message.toolCallId) : void 0) != null ? _b : "tool" : "text";
@@ -9105,14 +8932,15 @@ function collectVisible(messages, state, countTokens) {
         isTool,
         index,
         isUser: message.role === "user",
-        gapBefore: pendingGap
+        gapBefore: pendingGap,
+        toolCallId: message.toolCallId
       });
       pendingGap = isLiveCheckpointCarrier(message, state);
       return;
     }
     if (ref !== BLOCKED_REF && tokens > 0) pendingGap = true;
   });
-  return { visible, summaryTokens };
+  return { visible, summaryTokens, summaryNodes };
 }
 function buildStatusReport(state, messages, countTokens, options = {}) {
   var _a, _b, _c;
@@ -9122,6 +8950,8 @@ function buildStatusReport(state, messages, countTokens, options = {}) {
   const sort = (_b = options.sort) != null ? _b : "size";
   const limit = (_c = options.limit) != null ? _c : 30;
   const activeBlocks2 = state.blocks.filter((b) => b.active).sort((a, b) => numericPart2(a.blockId) - numericPart2(b.blockId));
+  const residentBlocks = activeBlocks2.filter((b) => !b.retired);
+  const retiredBlocks = activeBlocks2.filter((b) => b.retired);
   if (scope === "compressed") {
     return renderCompressedDrilldown(
       activeBlocks2,
@@ -9132,17 +8962,30 @@ function buildStatusReport(state, messages, countTokens, options = {}) {
       options.meta
     );
   }
-  const { visible, summaryTokens } = collectVisible(
+  const { visible, summaryTokens, summaryNodes } = collectVisible(
     messages,
     state,
     countTokens
   );
   if (scope === "uncompressed") {
     if (view === "messages") {
-      return renderMessageDrilldown(visible, toolFilter, sort, limit);
+      const cfg = options.config;
+      const orig = options.originalMessages;
+      const blockedInfo = cfg && orig ? {
+        agedIds: collectAgedCompressCallIds(orig, cfg),
+        isCompress: (t) => isCompressToolName(t, cfg)
+      } : void 0;
+      return renderMessageDrilldown(
+        visible,
+        toolFilter,
+        sort,
+        limit,
+        blockedInfo
+      );
     }
     return renderUncompressedRanges(
       visible,
+      summaryNodes,
       sort,
       limit,
       state,
@@ -9154,7 +8997,8 @@ function buildStatusReport(state, messages, countTokens, options = {}) {
   return renderOverview(
     visible,
     summaryTokens,
-    activeBlocks2,
+    residentBlocks,
+    retiredBlocks,
     state,
     countTokens,
     limit,
@@ -9172,7 +9016,7 @@ function surfaceLine(meta) {
   if (parts.length === 0) return null;
   return `ACTIVE SURFACE: ${parts.join(" | ")}`;
 }
-function renderOverview(visible, summaryTokens, blocks, state, countTokens, limit, meta) {
+function renderOverview(visible, summaryTokens, blocks, retiredBlocks, state, countTokens, limit, meta) {
   var _a, _b, _c;
   const lines = [];
   const surface = surfaceLine(meta);
@@ -9187,9 +9031,6 @@ function renderOverview(visible, summaryTokens, blocks, state, countTokens, limi
       ((_a = toolTypeMap.get(message.tool)) != null ? _a : 0) + message.tokens
     );
   }
-  const topTool = (_b = [...toolTypeMap.entries()].sort(
-    (a, b) => b[1] - a[1]
-  )[0]) == null ? void 0 : _b[0];
   const totalTool = visible.filter((m) => m.isTool).reduce((sum, m) => sum + m.tokens, 0);
   const totalText = visible.filter((m) => !m.isTool).reduce((sum, m) => sum + m.tokens, 0);
   const total = summaryTokens + totalTool + totalText;
@@ -9226,7 +9067,7 @@ function renderOverview(visible, summaryTokens, blocks, state, countTokens, limi
       (a, b) => effectiveCompressedTokens(b, state, countTokens) - effectiveCompressedTokens(a, state, countTokens) || b.createdAt - a.createdAt
     );
     for (const block of sorted.slice(0, limit)) {
-      const topic = (_c = block.topic) != null ? _c : "(no topic)";
+      const topic = (_b = block.topic) != null ? _b : "(no topic)";
       const eff = effectiveCompressedTokens(block, state, countTokens);
       lines.push(
         `  ${block.blockId} (${tierLabel(block)})  ${formatTokens2(eff)}\u2192${formatTokens2(summaryTokensOf(block, countTokens))}  ${block.effectiveMessageIds.length} msgs  "${topic}"`
@@ -9238,21 +9079,48 @@ function renderOverview(visible, summaryTokens, blocks, state, countTokens, limi
       );
     }
   }
+  if (retiredBlocks.length > 0) {
+    const freed = retiredBlocks.reduce(
+      (s, b) => s + summaryTokensOf(b, countTokens),
+      0
+    );
+    lines.push("");
+    lines.push(
+      `RETIRED BLOCKS \u2014 ${retiredBlocks.length} out of the resident view (${formatTokens2(freed)} summary kept off the wire)`
+    );
+    const sorted = [...retiredBlocks].sort(
+      (a, b) => numericPart2(a.blockId) - numericPart2(b.blockId)
+    );
+    for (const block of sorted.slice(0, limit)) {
+      const topic = (_c = block.topic) != null ? _c : "(no topic)";
+      lines.push(
+        `  ${block.blockId} (${tierLabel(block)})  ${formatTokens2(summaryTokensOf(block, countTokens))} summary  ${block.effectiveMessageIds.length} msgs  "${topic}"`
+      );
+    }
+    if (retiredBlocks.length > limit) {
+      lines.push(`  ... and ${retiredBlocks.length - limit} more retired blocks not shown`);
+    }
+    lines.push(
+      `  acp_restore({ blockId }) puts a block back into the view; decompress/search_context work on retired blocks as usual.`
+    );
+  }
   lines.push("");
   lines.push(
-    `Tip: call again with scope:"uncompressed", view:"messages"${topTool ? `, tool:"${topTool}"` : ""} for a per-message listing`
+    `Tip: call again with scope:"uncompressed" for the compressible-ranges listing (view:"messages" drills into individual refs)`
   );
   return lines.join("\n");
 }
-function renderUncompressedRanges(visible, sort, limit, state, countTokens, config, original) {
+function renderUncompressedRanges(visible, summaryNodes, sort, limit, state, countTokens, config, original) {
   var _a;
   const lines = [];
   const totalTokens = visible.reduce((s, m) => s + m.tokens, 0);
+  const blockedRows = visible.filter((m) => m.ref === BLOCKED_REF);
+  const rangeable = visible.filter((m) => m.ref !== BLOCKED_REF);
   lines.push(
-    `UNCOMPRESSED \u2014 ${formatTokens2(totalTokens)} | ${visible.length} visible messages`
+    `UNCOMPRESSED \u2014 ${formatTokens2(totalTokens)} | ${rangeable.length} visible messages${blockedRows.length > 0 ? ` + ${blockedRows.length} unrefed` : ""}`
   );
   lines.push("");
-  if (visible.length === 0) {
+  if (visible.length === 0 && summaryNodes.length === 0) {
     lines.push("  (no uncompressed messages)");
     return lines.join("\n");
   }
@@ -9268,7 +9136,7 @@ function renderUncompressedRanges(visible, sort, limit, state, countTokens, conf
     return best;
   };
   const merged = [];
-  for (const group of segmentGroups(visible)) {
+  for (const group of segmentGroups(rangeable)) {
     const first = group[0];
     const r = {
       startRef: first.ref,
@@ -9334,19 +9202,95 @@ function renderUncompressedRanges(visible, sort, limit, state, countTokens, conf
   }
   lines.push(`Sorted by ${sort === "time" ? "time" : "size"}`);
   lines.push("");
-  for (const r of merged.slice(0, limit)) {
-    const range = r.count === 1 ? r.startRef : orderedRefPair(r.startRef, r.endRef).join("\u2013");
-    const flag = flagFor ? flagFor(r) : null;
+  if (rangeable.length === 0) {
+    lines.push("  (no raw uncompressed messages)");
+  } else {
+    for (const r of merged.slice(0, limit)) {
+      const range = r.count === 1 ? r.startRef : orderedRefPair(r.startRef, r.endRef).join("\u2013");
+      const flag = flagFor ? flagFor(r) : null;
+      lines.push(
+        `  ${range}  (${r.count} msgs, ${formatTokens2(r.tokens)}${r.count > 1 ? ` (${Math.round(r.tokens / r.count)}/msg)` : ""}) ${dominantTool(r.toolTokens)}${flag ? `  ${flag}` : ""}`
+      );
+    }
+    if (merged.length > limit) {
+      lines.push(`  ... and ${merged.length - limit} more ranges`);
+    }
+    lines.push("");
     lines.push(
-      `  ${range}  (${r.count} msgs, ${formatTokens2(r.tokens)}${r.count > 1 ? ` (${Math.round(r.tokens / r.count)}/msg)` : ""}) ${dominantTool(r.toolTokens)}${flag ? `  ${flag}` : ""}`
+      `  To fold one of the ranges above: compress({ content: "m00150\u2013m00220 optional topic\\n<summary markdown>" })`
     );
   }
-  if (merged.length > limit) {
-    lines.push(`  ... and ${merged.length - limit} more ranges`);
+  if (summaryNodes.length > 0) {
+    const sumTokens = summaryNodes.reduce((s, n) => s + n.tokens, 0);
+    lines.push("");
+    lines.push(
+      `ALREADY-COMPRESSED SUMMARY NODES \u2014 ${summaryNodes.length} node(s), ${formatTokens2(sumTokens)}`
+    );
+    const shown = summaryNodes.slice(0, limit);
+    lines.push(
+      `  ${shown.map((n) => {
+        const block = state.blocks.find(
+          (b) => b.blockId === n.blockId && b.active
+        );
+        return block ? `${n.blockId} (T${block.tier}) ${formatTokens2(n.tokens)}` : `${n.blockId} ${formatTokens2(n.tokens)}`;
+      }).join(" \xB7 ")}`
+    );
+    if (summaryNodes.length > limit) {
+      lines.push(
+        `  ... and ${summaryNodes.length - limit} more nodes (scope:"compressed" lists every block)`
+      );
+    }
+    lines.push(
+      `  These are block summaries already in the view \u2014 plain m-ref ranges do not fold them; only tier distillation (block-ID boundaries) does.`
+    );
+    const hint = config ? tierActionHint(config, state).trim() : "";
+    if (hint) {
+      lines.push(`  ${hint}`);
+    } else if (config) {
+      lines.push(
+        `  Tier distillation is not armed yet \u2014 the nudge announces when block-ID distillation is actionable.`
+      );
+    } else {
+      lines.push(
+        `  Fold them via tier distillation: compress({ content: "b1\u2013bN optional topic\\nsummary markdown..." })`
+      );
+    }
+  }
+  if (blockedRows.length > 0) {
+    const blockedTokens = blockedRows.reduce((s, m) => s + m.tokens, 0);
+    lines.push("");
+    lines.push(
+      `UNREFED MESSAGES \u2014 ${blockedRows.length} msg(s), ${formatTokens2(blockedTokens)} (protected rows \u2014 no m-ref to cite; cannot be folded by name)`
+    );
+    const isCompressRow = (m) => config ? isCompressToolName(m.tool, config) : m.tool === "compress";
+    const compressRows = blockedRows.filter(isCompressRow);
+    const otherRows = blockedRows.filter((m) => !isCompressRow(m));
+    if (compressRows.length > 0) {
+      const cTokens = compressRows.reduce((s, m) => s + m.tokens, 0);
+      const callIds = /* @__PURE__ */ new Set();
+      for (const m of compressRows) if (m.toolCallId) callIds.add(m.toolCallId);
+      const exchangeCount = callIds.size > 0 ? callIds.size : compressRows.length;
+      let detail = " \u2014 pinned compress receipts";
+      if (config && original) {
+        const agedAll = collectAgedCompressCallIds(original, config);
+        const aged = [...callIds].filter((id) => agedAll.has(id)).length;
+        const newest = exchangeCount - aged;
+        detail = " \u2014 pinned compress receipts: " + (newest > 0 ? `${newest} newest = working memory; ` : "") + (aged > 0 ? `the ${aged} older exchange(s) are consumed by any fold that spans their position (cite the refs on either side)` : `all ${exchangeCount} are protected working memory (newest ${COMPRESS_EXCHANGE_KEEP_RECENT} stay pinned)`);
+      }
+      lines.push(
+        `  compress: ${exchangeCount} exchange(s), ${formatTokens2(cTokens)}${detail}`
+      );
+    }
+    if (otherRows.length > 0) {
+      const oTokens = otherRows.reduce((s, m) => s + m.tokens, 0);
+      lines.push(
+        `  other: ${otherRows.length} msg(s), ${formatTokens2(oTokens)} \u2014 hard protection (unrecoverable media / protectedTools)`
+      );
+    }
   }
   return lines.join("\n");
 }
-function renderMessageDrilldown(visible, toolFilter, sort, limit) {
+function renderMessageDrilldown(visible, toolFilter, sort, limit, blockedInfo) {
   let filtered = visible;
   if (toolFilter) filtered = filtered.filter((m) => m.tool === toolFilter);
   if (sort === "time") filtered.sort((a, b) => a.index - b.index);
@@ -9361,8 +9305,16 @@ function renderMessageDrilldown(visible, toolFilter, sort, limit) {
   const lines = [header, `Sorted by ${sort}`, ""];
   const shown = filtered.slice(0, limit);
   for (const message of shown) {
+    let suffix = "";
+    if (message.ref === BLOCKED_REF) {
+      if (blockedInfo == null ? void 0 : blockedInfo.isCompress(message.tool)) {
+        suffix = message.toolCallId && blockedInfo.agedIds.has(message.toolCallId) ? " \xB7 aged \u2014 folds when a range spans it" : " \xB7 newest \u2014 working memory";
+      } else if (message.tool !== "text") {
+        suffix = " \xB7 protected";
+      }
+    }
     lines.push(
-      `  ${message.ref} (${formatTokens2(message.tokens)}) ${message.tool}`
+      `  ${message.ref === BLOCKED_REF ? "(unrefed)" : message.ref} (${formatTokens2(message.tokens)}) ${message.tool}${suffix}`
     );
   }
   if (filtered.length > shown.length) {
@@ -9406,8 +9358,9 @@ function renderCompressedDrilldown(blocks, state, sort, limit, countTokens, meta
     const nested = block.directBlockIds.length > 0 ? ` nested=[${block.directBlockIds.join(",")}]` : "";
     const topic = (_a = block.topic) != null ? _a : "(no topic)";
     const eff = effectiveCompressedTokens(block, state, countTokens);
+    const retiredMark = block.retired ? ", retired" : "";
     lines.push(
-      `  ${block.blockId} (${tierLabel(block)})  ${formatTokens2(eff)}\u2192${formatTokens2(summaryTokensOf(block, countTokens))}  ${block.effectiveMessageIds.length} msgs  age=${block.survivedCount} ${block.generation}${nested}`
+      `  ${block.blockId} (${tierLabel(block)}${retiredMark})  ${formatTokens2(eff)}\u2192${formatTokens2(summaryTokensOf(block, countTokens))}  ${block.effectiveMessageIds.length} msgs  age=${block.survivedCount} ${block.generation}${nested}`
     );
     lines.push(`    "${topic}"`);
   }
@@ -10097,656 +10050,6 @@ function formatRulesForPrompt(state) {
 }
 function formatRulesList(rules) {
   return rules.map((rule, i) => `${i + 1}. [${rule.id}] ${rule.text}`).join("\n");
-}
-function parseCompressArgs(input, opts) {
-  const callId = opts == null ? void 0 : opts.callId;
-  const diag = {
-    ok: false,
-    kind: "ok",
-    invalidItems: 0
-  };
-  if (input === null || input === void 0) {
-    diag.kind = "empty-input";
-    return finish([], diag);
-  }
-  if (typeof input === "string") {
-    return parseStringInput(input, callId, diag);
-  }
-  if (typeof input !== "object" || Array.isArray(input)) {
-    diag.kind = "not-object";
-    return finish([], diag);
-  }
-  return parseObjectValue(input, callId, diag);
-}
-function parseStringInput(raw, callId, diag) {
-  diag.rawPrefix = clampPrefix(raw, 800);
-  diag.length = raw.length;
-  const cleaned = stripFence(raw.trim());
-  const first = parseStringCore(cleaned, callId, diag);
-  if (first.ranges.length === 0 || first.diagnostics.invalidItems > 0) {
-    const normalized = normalizeSingleQuotes(cleaned);
-    if (normalized !== void 0) {
-      const retryDiag = {
-        ok: false,
-        kind: "ok",
-        invalidItems: 0
-      };
-      retryDiag.rawPrefix = diag.rawPrefix;
-      retryDiag.length = diag.length;
-      const retry = parseStringCore(normalized, callId, retryDiag);
-      if (retry.ranges.length > first.ranges.length) {
-        retryDiag.quoteSalvage = true;
-        return retry;
-      }
-    }
-  }
-  return first;
-}
-function parseStringCore(cleaned, callId, diag) {
-  if (cleaned === "") {
-    diag.kind = "empty-input";
-    return finish([], diag);
-  }
-  let value = tryParseLenient(cleaned);
-  if (typeof value === "string") {
-    const inner = tryParseLenient(stripFence(value));
-    if (inner !== void 0) value = inner;
-  }
-  if (value !== null && typeof value === "object" && !Array.isArray(value)) {
-    return parseObjectValue(value, callId, diag);
-  }
-  if (value !== void 0) {
-    diag.kind = "not-object";
-    return finish([], diag);
-  }
-  const entries = salvageContentEntries(cleaned);
-  return finishSalvage(entries, callId, diag, looksTruncated(cleaned));
-}
-function parseObjectValue(value, callId, diag) {
-  diag.keys = Object.keys(value);
-  const content = value["content"];
-  if (content === void 0) {
-    const single = validateEntry(value, callId);
-    if ("range" in single) {
-      diag.kind = "ok";
-      return finish([single.range], diag);
-    }
-    diag.kind = "missing-content";
-    return finish([], diag);
-  }
-  let entries;
-  let salvaged = false;
-  if (Array.isArray(content)) {
-    entries = content;
-  } else if (typeof content === "string") {
-    const parsed = parseContentArray(content);
-    if (parsed === null || parsed.entries.length === 0 && content.trim().length > 0) {
-      const bare = stripJsonWrapperResidue(content);
-      const entries2 = splitLineEntries(bare);
-      const { ranges: ranges2, invalid: invalid2, reasons: reasons2 } = validateEntries(entries2, callId);
-      if (ranges2.length > 0) {
-        diag.invalidItems = invalid2;
-        if (reasons2.length > 0) diag.invalidReasons = reasons2;
-        diag.kind = "ok";
-        return finish(ranges2, diag);
-      }
-      if (entries2.length === 0 || entries2.every(isHeaderlessLineEntry)) {
-        const flat = flatSingleRangeFromContent(value, content, callId);
-        if (flat !== void 0) {
-          diag.flatSummarySalvage = true;
-          diag.kind = "ok";
-          return finish([flat], diag);
-        }
-        const single = stringifiedEntryFromContent(content, callId);
-        if (single !== void 0) {
-          diag.contentSalvage = true;
-          diag.kind = "ok";
-          return finish([single], diag);
-        }
-      }
-      diag.invalidItems = invalid2;
-      if (reasons2.length > 0) diag.invalidReasons = reasons2;
-      diag.kind = entries2.some((e) => !isHeaderlessLineEntry(e)) ? "no-valid-ranges" : "content-not-array";
-      return finish([], diag);
-    }
-    entries = parsed.entries;
-    salvaged = parsed.salvaged;
-    if (parsed.quoteRepaired) diag.quoteSalvage = true;
-  } else if (content !== null && typeof content === "object") {
-    const obj = content;
-    const nested = obj["ranges"];
-    entries = Array.isArray(nested) ? nested : [obj];
-    diag.contentSalvage = true;
-  } else {
-    diag.kind = "content-not-array";
-    return finish([], diag);
-  }
-  const { ranges, invalid, reasons } = validateEntries(entries, callId);
-  const topTopic = stringOr(value["topic"]);
-  const topMaxChars = value["summaryMaxChars"];
-  const hasTopMaxChars = typeof topMaxChars === "number" && Number.isFinite(topMaxChars);
-  if (topTopic !== void 0 || hasTopMaxChars) {
-    for (const r of ranges) {
-      if (r.topic === void 0 && topTopic !== void 0) r.topic = topTopic;
-      if (r.summaryMaxChars === void 0 && hasTopMaxChars)
-        r.summaryMaxChars = topMaxChars;
-    }
-  }
-  diag.invalidItems = invalid;
-  if (reasons.length > 0) diag.invalidReasons = reasons;
-  diag.kind = salvaged ? "truncated" : ranges.length > 0 ? "ok" : "no-valid-ranges";
-  return finish(ranges, diag);
-}
-function isHeaderlessLineEntry(e) {
-  if (typeof e !== "string") return false;
-  const nl = e.indexOf("\n");
-  const head = (nl === -1 ? e : e.slice(0, nl)).trim();
-  return !REF_PAIR_IN_LINE.test(head) && !SINGLE_REF_IN_LINE.test(head);
-}
-function stringifiedEntryFromContent(content, callId) {
-  const parsed = tryParseLenient(stripFence(content.trim()));
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed))
-    return void 0;
-  const outcome = validateEntry(parsed, callId);
-  return "range" in outcome ? outcome.range : void 0;
-}
-function flatSingleRangeFromContent(value, content, callId) {
-  var _a, _b, _c, _d;
-  const start = (_b = (_a = stringOr(value["startRef"])) != null ? _a : stringOr(value["startId"])) != null ? _b : stringOr(value["messageId"]);
-  const end = (_d = (_c = stringOr(value["endRef"])) != null ? _c : stringOr(value["endId"])) != null ? _d : stringOr(value["messageId"]);
-  if (start === void 0 || end === void 0) return void 0;
-  let summary = stringOr(value["summary"]);
-  let topic = stringOr(value["topic"]);
-  if (summary === void 0) {
-    const inner = tryParseLenient(stripFence(content.trim()));
-    if (inner !== null && typeof inner === "object" && !Array.isArray(inner)) {
-      const o = inner;
-      summary = stringOr(o["summary"]);
-      if (topic === void 0) topic = stringOr(o["topic"]);
-    }
-    if (summary === void 0) {
-      const text = content.trim();
-      if (text.length > 0) summary = text;
-    }
-  }
-  if (summary === void 0) return void 0;
-  const entry = { startRef: start, endRef: end, summary };
-  if (topic !== void 0) entry["topic"] = topic;
-  const outcome = validateEntry(entry, callId);
-  return "range" in outcome ? outcome.range : void 0;
-}
-function parseContentArray(s) {
-  const cleaned = stripFence(s.trim());
-  const direct = parseContentArrayCore(cleaned);
-  if (direct !== null && direct.entries.length > 0) return direct;
-  const normalized = normalizeSingleQuotes(cleaned);
-  if (normalized !== void 0) {
-    const retry = parseContentArrayCore(normalized);
-    if (retry !== null && retry.entries.length > 0)
-      return __spreadProps(__spreadValues({}, retry), { quoteRepaired: true });
-  }
-  return direct;
-}
-function parseContentArrayCore(s) {
-  let value = s === "" ? void 0 : tryParseLenient(s);
-  if (typeof value === "string") {
-    value = tryParseLenient(stripFence(value));
-  }
-  if (Array.isArray(value)) {
-    return { entries: value, salvaged: false };
-  }
-  if (value === void 0) {
-    const entries = salvageContentEntries('{"content": ' + s);
-    return { entries, salvaged: entries.length > 0 };
-  }
-  return null;
-}
-function finish(ranges, diag) {
-  diag.ok = ranges.length > 0;
-  return { ranges, diagnostics: diag };
-}
-function finishSalvage(entries, callId, diag, truncatedShape) {
-  const { ranges, invalid, reasons } = validateEntries(entries, callId);
-  diag.invalidItems = invalid;
-  if (reasons.length > 0) diag.invalidReasons = reasons;
-  diag.kind = entries.length > 0 || truncatedShape ? "truncated" : "malformed-json";
-  return finish(ranges, diag);
-}
-function coalesceLineEntries(entries) {
-  const out = [];
-  let headerOnlyIdx = -1;
-  for (const e of entries) {
-    if (typeof e === "string") {
-      const nl = e.indexOf("\n");
-      const head = (nl === -1 ? e : e.slice(0, nl)).trim();
-      const hasRef = REF_PAIR_IN_LINE.test(head) || SINGLE_REF_IN_LINE.test(head);
-      if (!hasRef && headerOnlyIdx >= 0) {
-        out[headerOnlyIdx] = `${out[headerOnlyIdx]}
-${e}`;
-        continue;
-      }
-      out.push(e);
-      headerOnlyIdx = hasRef && nl === -1 ? out.length - 1 : -1;
-    } else {
-      out.push(e);
-      headerOnlyIdx = -1;
-    }
-  }
-  return out;
-}
-function validateEntries(entries, callId) {
-  const ranges = [];
-  const reasons = [];
-  let invalid = 0;
-  const items = coalesceLineEntries(entries);
-  for (let i = 0; i < items.length; i++) {
-    const outcome = validateEntry(items[i], callId);
-    if ("range" in outcome) ranges.push(outcome.range);
-    else {
-      invalid++;
-      reasons.push(`entry ${i}: ${outcome.reason}`);
-    }
-  }
-  return { ranges, invalid, reasons };
-}
-var REF_PAIR_IN_LINE = /^([mb]\d{1,7})\s*(?:[-\u2013\u2014\u2026~\u2212\uFF0D]|\.{2,3}|to)\s*([mb]\d{1,7})\b/i;
-var SINGLE_REF_IN_LINE = /^([mb]\d{1,7})\b/i;
-var UNRECOGNIZED_REF_SEP_RE = /^\s*[^\p{L}\p{N}\s]{1,3}\s*[mb]\d{1,7}\b/iu;
-function normalizeLineRef(raw) {
-  const lower = raw.toLowerCase();
-  const digits = lower.slice(1);
-  return lower[0] === "b" ? `b${digits}` : `m${digits.padStart(5, "0")}`;
-}
-function parseLineEntry(entry, callId) {
-  const nl = entry.indexOf("\n");
-  const head = (nl === -1 ? entry : entry.slice(0, nl)).trim();
-  const summary = (nl === -1 ? "" : entry.slice(nl + 1)).trim();
-  const pair = REF_PAIR_IN_LINE.exec(head);
-  let startRef;
-  let endRef;
-  let afterRefs;
-  if (pair !== null) {
-    startRef = normalizeLineRef(pair[1]);
-    endRef = normalizeLineRef(pair[2]);
-    afterRefs = pair.index + pair[0].length;
-  } else {
-    const single = SINGLE_REF_IN_LINE.exec(head);
-    if (single === null)
-      return { reason: "line entry: no mNNNNN/bN refs in header" };
-    const rest = head.slice(single.index + single[0].length);
-    if (UNRECOGNIZED_REF_SEP_RE.test(rest))
-      return {
-        reason: "line entry: refs separator not recognized \u2014 refusing to narrow a ref pair to its first ref (use -, \u2013, \u2014, \u2026, ~, .., or to)"
-      };
-    startRef = normalizeLineRef(single[1]);
-    endRef = startRef;
-    afterRefs = single.index + single[0].length;
-  }
-  if (summary.length === 0)
-    return { reason: "line entry: missing summary after the refs header line (every entry needs refs THEN its summary text on the same or the next line; a note about an already-folded range does not belong in the batch \u2014 drop it; to rewrite an existing block use a bN..bM block-id header entry)" };
-  const explicitTopic = head.slice(afterRefs).trim();
-  const range = {
-    startRef,
-    endRef,
-    summary,
-    topic: explicitTopic.length > 0 ? explicitTopic : deriveTopicFromSummary(summary)
-  };
-  if (callId !== void 0) range.compressCallId = callId;
-  return { range };
-}
-function deriveTopicFromSummary(summary) {
-  var _a;
-  const heading = /^#{1,6}\s+(.+)$/m.exec(summary);
-  const source = heading !== null ? heading[1] : (_a = summary.split("\n").find((l) => l.trim().length > 0)) != null ? _a : "";
-  const text = source.trim().replace(/^[\u2022\-*]\s+/, "");
-  if (text.length === 0) return void 0;
-  return text.length > 60 ? clampPrefix(text, 60).trimEnd() : text;
-}
-var LINE_ENTRY_REFS_RE = /[mb]\d{1,7}\s*(?:[-\u2013\u2014\u2026~\u2212\uFF0D]|\.{2,3}|to)\s*[mb]\d{1,7}\b/iy;
-var WHITESPACE_RE = /\s/;
-function skipWhitespace(s, i) {
-  while (i < s.length && WHITESPACE_RE.test(s[i])) i++;
-  return i;
-}
-function isQuote(ch) {
-  return ch === '"' || ch === "'";
-}
-function refsHeaderAt(s, i) {
-  LINE_ENTRY_REFS_RE.lastIndex = i;
-  return LINE_ENTRY_REFS_RE.test(s);
-}
-function startsLineEntry(s, i) {
-  if (!isQuote(s[i])) return refsHeaderAt(s, i);
-  const afterQuote = skipWhitespace(s, i + 1);
-  if (s[afterQuote] !== ",") return refsHeaderAt(s, afterQuote);
-  const afterComma = skipWhitespace(s, afterQuote + 1);
-  if (!isQuote(s[afterComma])) return refsHeaderAt(s, afterComma);
-  return refsHeaderAt(s, skipWhitespace(s, afterComma + 1));
-}
-function splitLineEntries(content) {
-  const chunks = [];
-  let chunkStart = 0;
-  let nl = content.indexOf("\n");
-  while (nl !== -1) {
-    const runEnd = skipWhitespace(content, nl + 1);
-    if (startsLineEntry(content, runEnd)) {
-      for (let p = nl; p < runEnd; p++) {
-        if (content[p] !== "\n") continue;
-        chunks.push(content.slice(chunkStart, p));
-        chunkStart = p + 1;
-      }
-    }
-    nl = content.indexOf("\n", runEnd);
-  }
-  chunks.push(content.slice(chunkStart));
-  const parts = chunks.map(
-    (p) => p.trim().replace(/^(?:["']\s*,?\s*)+/, "").replace(/["']\s*$/, "")
-  ).filter((p) => p.length > 0);
-  return parts.length > 0 ? parts : [content.trim()];
-}
-function stripJsonWrapperResidue(s) {
-  let t = s.trim();
-  if (t.startsWith("[")) t = t.replace(/^\[+\s*/, "");
-  t = t.replace(/^"/, "");
-  if (t.endsWith("]")) {
-    let end = t.length;
-    while (end > 0 && t[end - 1] === "]") end--;
-    t = t.slice(0, end).trimEnd();
-  }
-  t = t.replace(/"$/, "");
-  return t.trim();
-}
-function validateEntry(entry, callId) {
-  var _a, _b, _c, _d;
-  if (typeof entry === "string") return parseLineEntry(entry, callId);
-  if (entry === null || typeof entry !== "object" || Array.isArray(entry))
-    return { reason: "not an object" };
-  const e = entry;
-  const start = (_b = (_a = stringOr(e["startRef"])) != null ? _a : stringOr(e["startId"])) != null ? _b : stringOr(e["messageId"]);
-  const end = (_d = (_c = stringOr(e["endRef"])) != null ? _c : stringOr(e["endId"])) != null ? _d : stringOr(e["messageId"]);
-  if (start === void 0 || end === void 0) {
-    return {
-      reason: "missing range bounds (need startRef/startId and endRef/endId)"
-    };
-  }
-  const summary = stringOr(e["summary"]);
-  if (summary === void 0) return { reason: "missing summary" };
-  const range = { startRef: start, endRef: end, summary };
-  const topic = stringOr(e["topic"]);
-  if (topic !== void 0) range.topic = topic;
-  const maxChars = e["summaryMaxChars"];
-  if (typeof maxChars === "number" && Number.isFinite(maxChars))
-    range.summaryMaxChars = maxChars;
-  if (callId !== void 0) range.compressCallId = callId;
-  return { range };
-}
-function stringOr(value) {
-  return typeof value === "string" && value.length > 0 ? value : void 0;
-}
-function tryParseLenient(s) {
-  if (s === "") return void 0;
-  try {
-    return JSON.parse(s);
-  } catch (e) {
-  }
-  const noTrailingCommas = stripTrailingCommas(s);
-  if (noTrailingCommas !== s) {
-    try {
-      return JSON.parse(noTrailingCommas);
-    } catch (e) {
-    }
-  }
-  const fixed = escapeRawNewlinesInStrings(noTrailingCommas);
-  if (fixed !== noTrailingCommas) {
-    try {
-      return JSON.parse(fixed);
-    } catch (e) {
-    }
-  }
-  const ctrlFixed = repairAtParserPositions(noTrailingCommas);
-  if (ctrlFixed !== noTrailingCommas) {
-    try {
-      return JSON.parse(ctrlFixed);
-    } catch (e) {
-    }
-  }
-  return void 0;
-}
-function normalizeSingleQuotes(raw) {
-  if (!raw.includes("'") || !raw.includes("{") && !raw.includes("["))
-    return void 0;
-  let out = "";
-  let changed = false;
-  let inDouble = false;
-  let inSingle = false;
-  for (let i = 0; i < raw.length; i++) {
-    const ch = raw.charAt(i);
-    if (inDouble) {
-      out += ch;
-      if (ch === "\\" && i + 1 < raw.length) {
-        out += raw.charAt(i + 1);
-        i++;
-      } else if (ch === '"') {
-        inDouble = false;
-      }
-      continue;
-    }
-    if (inSingle) {
-      if (ch === "\\" && i + 1 < raw.length) {
-        const next = raw.charAt(i + 1);
-        out += next === "'" ? "'" : "\\" + next;
-        i++;
-        continue;
-      }
-      if (ch === "'") {
-        out += '"';
-        inSingle = false;
-        changed = true;
-        continue;
-      }
-      if (ch === '"') {
-        out += '\\"';
-        continue;
-      }
-      if (ch === "\n") {
-        out += "\\n";
-        continue;
-      }
-      if (ch === "\r") {
-        out += "\\r";
-        continue;
-      }
-      if (ch === "	") {
-        out += "\\t";
-        continue;
-      }
-      out += ch;
-      continue;
-    }
-    if (ch === '"') {
-      inDouble = true;
-      out += ch;
-      continue;
-    }
-    if (ch === "'") {
-      inSingle = true;
-      out += '"';
-      changed = true;
-      continue;
-    }
-    out += ch;
-  }
-  return changed ? out : void 0;
-}
-function stripFence(s) {
-  if (!s.startsWith("```")) return s;
-  const firstNewline = s.indexOf("\n");
-  if (firstNewline === -1) return s;
-  const bodyStart = firstNewline + 1;
-  const end = s.lastIndexOf("```");
-  return end > bodyStart ? s.slice(bodyStart, end).trim() : s.slice(bodyStart).trim();
-}
-function stripTrailingCommas(s) {
-  let out = "";
-  let inString = false;
-  let escaped = false;
-  for (let i = 0; i < s.length; i++) {
-    const ch = s.charAt(i);
-    if (inString) {
-      out += ch;
-      if (escaped) escaped = false;
-      else if (ch === "\\") escaped = true;
-      else if (ch === '"') inString = false;
-      continue;
-    }
-    if (ch === '"') {
-      inString = true;
-      out += ch;
-      continue;
-    }
-    if (ch === ",") {
-      let j = i + 1;
-      while (j < s.length && (s.charAt(j) === " " || s.charAt(j) === "	" || s.charAt(j) === "\n" || s.charAt(j) === "\r"))
-        j++;
-      if (j < s.length && (s.charAt(j) === "}" || s.charAt(j) === "]"))
-        continue;
-    }
-    out += ch;
-  }
-  return out;
-}
-function escapeRawNewlinesInStrings(s) {
-  let out = "";
-  let inString = false;
-  let escaped = false;
-  for (let i = 0; i < s.length; i++) {
-    const ch = s.charAt(i);
-    if (!inString) {
-      if (ch === '"') inString = true;
-      out += ch;
-      continue;
-    }
-    if (escaped) {
-      out += ch;
-      escaped = false;
-      continue;
-    }
-    if (ch === "\\") {
-      out += ch;
-      escaped = true;
-      continue;
-    }
-    if (ch === "\n") {
-      out += "\\n";
-      continue;
-    }
-    if (ch === "\r") {
-      out += "\\r";
-      continue;
-    }
-    if (ch === "	") {
-      out += "\\t";
-      continue;
-    }
-    if (ch === '"') inString = false;
-    out += ch;
-  }
-  return out;
-}
-function repairAtParserPositions(s) {
-  let cur = s;
-  for (let i = 0; i < 500; i++) {
-    let err;
-    try {
-      JSON.parse(cur);
-      return cur;
-    } catch (e) {
-      err = e;
-    }
-    const msg = err instanceof Error ? err.message : String(err);
-    const posMatch = /position (\d+)/.exec(msg);
-    if (posMatch === null) return cur;
-    const pos = Number(posMatch[1]);
-    if (!Number.isInteger(pos) || pos < 0 || pos >= cur.length) return cur;
-    if (/control character/i.test(msg)) {
-      const ch = cur.charAt(pos);
-      let esc;
-      if (ch === "\n") esc = "\\n";
-      else if (ch === "\r") esc = "\\r";
-      else if (ch === "	") esc = "\\t";
-      else if (ch.charCodeAt(0) < 32)
-        esc = "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0");
-      if (esc === void 0) return cur;
-      cur = cur.slice(0, pos) + esc + cur.slice(pos + 1);
-    } else if (/Bad escaped character/i.test(msg)) {
-      const b = cur.charAt(pos - 1) === "\\" ? pos - 1 : cur.charAt(pos) === "\\" ? pos : -1;
-      if (b < 0) return cur;
-      cur = cur.slice(0, b) + "\\\\" + cur.slice(b + 1);
-    } else {
-      return cur;
-    }
-  }
-  return cur;
-}
-function looksTruncated(s) {
-  let depth = 0;
-  let inString = false;
-  let escaped = false;
-  for (let i = 0; i < s.length; i++) {
-    const ch = s.charAt(i);
-    if (inString) {
-      if (escaped) escaped = false;
-      else if (ch === "\\") escaped = true;
-      else if (ch === '"') inString = false;
-      continue;
-    }
-    if (ch === '"') {
-      inString = true;
-      continue;
-    }
-    if (ch === "{" || ch === "[") depth++;
-    else if (ch === "}" || ch === "]") depth--;
-  }
-  return depth > 0 || inString;
-}
-function salvageContentEntries(raw) {
-  const match = /"content"\s*:\s*\[/.exec(raw);
-  if (match === null) return [];
-  const arrayStart = match.index + match[0].length - 1;
-  const entries = [];
-  let depth = 0;
-  let inString = false;
-  let escaped = false;
-  let entryStart = -1;
-  for (let i = arrayStart + 1; i < raw.length; i++) {
-    const ch = raw.charAt(i);
-    if (inString) {
-      if (escaped) escaped = false;
-      else if (ch === "\\") escaped = true;
-      else if (ch === '"') inString = false;
-      continue;
-    }
-    if (ch === '"') {
-      inString = true;
-      continue;
-    }
-    if (ch === "{" || ch === "[") {
-      if (depth === 0 && ch === "{" && entryStart === -1) entryStart = i;
-      depth++;
-      continue;
-    }
-    if (ch === "}" || ch === "]") {
-      depth--;
-      if (depth < 0) break;
-      if (depth === 0 && entryStart !== -1) {
-        const entrySlice = raw.slice(entryStart, i + 1);
-        entryStart = -1;
-        const parsed = tryParseLenient(entrySlice);
-        if (parsed !== void 0) entries.push(parsed);
-      }
-    }
-  }
-  return entries;
 }
 function rebuildCompressionState(state, messages, config, ports = {}) {
   var _a;

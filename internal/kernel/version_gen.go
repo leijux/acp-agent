@@ -6,11 +6,11 @@ package kernel
 //
 // 上游 index.ts 既不导出 KERNEL_VERSION 也不导出 version，所以版本号只能由
 // 重打包脚本从上游 package.json 抄过来写死；换 bundle 时重跑脚本即可。
-const BundleVersion = "0.0.193"
+const BundleVersion = "0.0.218"
 
 // BundleDigest 是 kernel.dist.cjs 的 sha256（小写十六进制），
 // 由同一个脚本算出；TestBundleDigest 拿它对嵌入内容做校验。
-const BundleDigest = "23339fde8dd736b847ffcaa516de907c29c57b85c5f39ff7431b24d0ab82c59a"
+const BundleDigest = "2f18a3c52f4fff109457e333ef6c27225f48720d25e1ffc9c319e2c2bd3b0be3"
 
 // BundleEsbuild 是打这份 bundle 用的 esbuild 版本（审计用：不同版本可能产出不同字节）。
 const BundleEsbuild = "0.27.7"
