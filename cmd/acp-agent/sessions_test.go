@@ -332,3 +332,34 @@ func TestResolveResumePickerNoSessions(t *testing.T) {
 		t.Fatalf("提示不对: %q", out.String())
 	}
 }
+
+// 同一时间戳（时钟粒度粗）分配两个路径必须得到两个文件：以前直接拼时间戳，
+// 第二个会覆盖第一个 —— 真机上表现成「只列得出 1 个会话」「-r 2 超出范围」。
+func TestNewPathAvoidsTimestampCollision(t *testing.T) {
+	useTempData(t)
+	s := newSessionStore(filepath.Join(t.TempDir(), "proj"))
+	now := time.Now()
+
+	first := s.newPathAt(now)
+	if err := os.WriteFile(first, []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	second := s.newPathAt(now) // 关键：同一个 now
+	if second == first {
+		t.Fatalf("两次分配撞到同一个路径: %s", first)
+	}
+	if err := os.WriteFile(second, []byte("y\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(first); err != nil {
+		t.Fatalf("第一个会话被覆盖掉了: %v", err)
+	}
+	if _, err := os.Stat(second); err != nil {
+		t.Fatalf("第二个会话没建出来: %v", err)
+	}
+	// 目录里应当正好 2 个会话文件（.cwd 不算）
+	infos := s.list()
+	if len(infos) != 2 {
+		t.Fatalf("list = %d 条，期望 2: %+v", len(infos), infos)
+	}
+}

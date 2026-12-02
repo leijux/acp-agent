@@ -59,7 +59,14 @@ func legacyDir() string { return filepath.Join(DataDir(), "sessions") }
 func (s sessionStore) dir() string { return filepath.Join(legacyDir(), s.key()) }
 
 // newPath 分配一个新的会话文件路径，并确保目录与 .cwd 标记存在。
-func (s sessionStore) newPath() string {
+func (s sessionStore) newPath() string { return s.newPathAt(time.Now()) }
+
+// newPathAt 是同 newPath，但时间由调用方给（测试用）。
+//
+// 时间戳后重名不是理论风险：Windows 的时钟粒度可能让连续两次调用拿到**同一个**
+// 纳秒值，于是第二个会话直接覆盖第一个（真机现象：两个会话只列得出 1 条，
+// 读 `-r 2` 报「超出范围」）。重名就加序号，不覆盖任何已经存在的会话。
+func (s sessionStore) newPathAt(now time.Time) string {
 	dir := s.dir()
 	_ = os.MkdirAll(dir, 0o755)
 	// 记录原始路径，纯给人看：反查哈希目录属于哪个项目。
@@ -67,7 +74,14 @@ func (s sessionStore) newPath() string {
 	if _, err := os.Stat(cwdFile); err != nil {
 		_ = os.WriteFile(cwdFile, []byte(s.root+"\n"), 0o644)
 	}
-	return filepath.Join(dir, "session-"+time.Now().Format("20060102-150405.000000000")+".jsonl")
+	base := "session-" + now.Format("20060102-150405.000000000")
+	path := filepath.Join(dir, base+".jsonl")
+	for i := 1; ; i++ {
+		if _, err := os.Stat(path); os.IsNotExist(err) {
+			return path
+		}
+		path = filepath.Join(dir, fmt.Sprintf("%s-%d.jsonl", base, i))
+	}
 }
 
 // latest 找本项目最近修改的会话文件；本目录为空时回退到旧共享目录。
