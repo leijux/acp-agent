@@ -77,6 +77,14 @@ type Config struct {
 	Skills []string `json:"skills,omitempty"`
 	// DisableSkills 关闭 .agents/skills 发现（--no-skills / disableSkills）。
 	DisableSkills bool `json:"disableSkills,omitempty"`
+	// FilterOutput 压缩 bash 输出的噪声（--filter-output / filterOutput）。
+	//
+	// 只对白名单命令生效（go test/build/vet、git status），且只在退出码 0 时用
+	// 压缩结果：失败时给原文（过滤器会把测试名、断言和行号一起丢掉）。
+	// 默认关：它可能改变实际执行的命令（go test → go test -json）。
+	FilterOutput bool `json:"filterOutput,omitempty"`
+	// FilterDirs 是额外的过滤器目录（YAML），叠加在内置集合之上。
+	FilterDirs []string `json:"filterDirs,omitempty"`
 	// NoPiSkills 不读 Pi 私有技能目录（--no-pi-skills / noPiSkills）。
 	// 默认读：编排器（Multica）把 per-agent 技能写进 <workDir>/.pi/skills。
 	NoPiSkills bool `json:"noPiSkills,omitempty"`

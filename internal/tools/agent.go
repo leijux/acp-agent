@@ -9,6 +9,7 @@ import (
 
 	"github.com/leijux/acp-agent/internal/memory"
 	"github.com/leijux/acp-agent/internal/skills"
+	"github.com/leijux/acp-agent/internal/snip"
 )
 
 // SubagentRunner 由宿实现：在一个干净的上下文里跑子任务，返回结果文本。
@@ -255,6 +256,14 @@ type Options struct {
 	// Result.Await，宿主负责在后台等并注入 <task_notification>。
 	// 当前只有 TUI 开（ACP / --mode json|rpc / 一次性 -p 都拿不到唤醒手段）。
 	AwaitWakeUp bool
+	// FilterOutput 打开 bash 输出的压缩（--filter-output / filterOutput）。
+	//
+	// 只对白名单命令生效（go test/build/vet、git status），而且必须同时满足
+	// 「单个简单命令 + 退出码 0」，否则给原文：过滤器的成功摘要很好用，
+	// 失败摘要会把要查的细节丢掉。见 internal/snip。
+	FilterOutput bool
+	// FilterDirs 是额外的过滤器目录（YAML），叠加在内置 132 条之上。
+	FilterDirs []string
 	// Disable 指定不注册的工具名。
 	Disable []string
 }
@@ -284,6 +293,12 @@ func DefaultRegistry(o Options) (*Registry, *BashManager) {
 
 	r := NewRegistry()
 	bash := NewBashTool(o.Policy)
+	// 输出压缩是可选能力：载入失败就不开（宁可丢功能，不能让 bash 起不来）。
+	if o.FilterOutput {
+		if f, err := snip.New(o.FilterDirs); err == nil {
+			bash.Filter = f
+		}
+	}
 	subagents := NewSubagentManager(o.Subagent)
 	// 会话结束时回收后台资源：bash 进程 + 后台子代理。
 	// 放在 Registry 上而不是让每个调用方自己拿 manager，是因为 ACP 一个进程

@@ -12,12 +12,27 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/leijux/acp-agent/internal/snip"
 )
 
 // BashTool 执行 shell 命令。长时间命令可转到后台，再用 bash_output / bash_kill 管理。
 type BashTool struct {
 	Policy  Policy
 	Manager *BashManager
+	// Filter 压缩命令输出（nil = 不压缩）。见 internal/snip。
+	Filter OutputFilter
+}
+
+// OutputFilter 是「把命令输出压成给模型看的形态」的能力。
+//
+// 真实实现是 *snip.Filterer；抽成接口只为了能测：注入参数、只在成功时压缩、
+// 原文落底这几条行为不该靠真跑 go test 验证。
+type OutputFilter interface {
+	// Plan 分析命令行；ok=false 表示不过滤，按原样执行。
+	Plan(command string) (snip.Plan, bool)
+	// Apply 压缩输出；ok=false 表示别用（空结果、解析失败）。
+	Apply(p snip.Plan, raw string) (string, bool)
 }
 
 // NewBashTool 创建 bash 工具（自带进程管理器）。
@@ -102,7 +117,21 @@ func (t *BashTool) Execute(ctx context.Context, a Args) (Result, error) {
 
 	timeout := time.Duration(timeoutMs) * time.Millisecond
 	start := time.Now()
-	out, st, timedOut, live, err := runForeground(ctx, t.Policy, cmd, dir, env, timeout)
+
+	// 输出压缩：只有宿主打开了、命令在白名单里、而且是**单个简单命令**才动手。
+	// 需要注入参数时这里就把命令改好（例如 go test → go test -json）：过滤器是
+	// 按注入后的形态写的，喂原形态会得到假结论（见 internal/snip 包注释）。
+	plan, useFilter, runCmd := snip.Plan{}, false, cmd
+	lineLimit := maxForegroundLines
+	if t.Filter != nil {
+		if p, ok := t.Filter.Plan(cmd); ok {
+			plan, useFilter, runCmd = p, true, p.Command
+			// 注入 -json 后行数会翻十几倍，别让行数预算先把输出砍半（那会让计数偏低）。
+			lineLimit = maxFilteredLines
+		}
+	}
+
+	out, st, timedOut, live, truncated, err := runForeground(ctx, t.Policy, runCmd, dir, env, timeout, lineLimit)
 	if err != nil && out == "" {
 		return ErrorResult("执行失败：%v", err), nil
 	}
@@ -133,21 +162,51 @@ func (t *BashTool) Execute(ctx context.Context, a Args) (Result, error) {
 		return res, nil
 	}
 
-	text, truncated := Truncate(strings.TrimRight(out, "\n"), 0, 0)
+	text, cut := Truncate(strings.TrimRight(out, "\n"), 0, 0)
 	if text == "" {
 		text = "(无输出)"
 	}
 	header := fmt.Sprintf("[exit %d, %s]", st, time.Since(start).Round(time.Millisecond))
 	final := text + "\n" + header
+	details := map[string]any{
+		"command":    cmd,
+		"cwd":        t.Policy.Rel(dir),
+		"exitCode":   st,
+		"durationMs": time.Since(start).Milliseconds(),
+		"truncated":  cut,
+	}
+	// 只在**成功**时用压缩结果：失败时这些过滤器会把测试名、断言和文件行号
+	// 一起丢掉（实测 go-test 只吐 "1 passed, 1 failed"）。原文落盘失败则退回原文 ——
+	// 没有完整原文可查的压缩就是在赌模型不需要细节。
+	if useFilter && st == 0 {
+		if filtered, ok := t.Filter.Apply(plan, out); ok {
+			if path, err := snip.Spill(out); err == nil {
+				note := fmt.Sprintf("[输出已压缩：%s，%s → %s；完整原文 %s]",
+					plan.Filter, snip.HumanBytes(len(out)), snip.HumanBytes(len(filtered)), path)
+				if truncated {
+					note += "\n[原文超过捕获上限被截断：上面的计数可能偏低]"
+				}
+				if plan.Original != plan.Command {
+					note += fmt.Sprintf("\n[实际执行：%s]", plan.Command)
+				}
+				return Result{
+					Content:   []Block{{Kind: KindText, Text: filtered + "\n" + header + "\n" + note}},
+					Truncated: truncated,
+					Details: map[string]any{
+						"command": plan.Original, "executedCommand": plan.Command,
+						"cwd":      t.Policy.Rel(dir),
+						"exitCode": st, "durationMs": time.Since(start).Milliseconds(),
+						"filtered": plan.Filter, "rawOutput": path,
+						"truncated": truncated,
+					},
+				}, nil
+			}
+		}
+	}
 	return Result{
 		Content:   []Block{{Kind: KindText, Text: final}},
-		Truncated: truncated,
-		Details: map[string]any{
-			"command": cmd, "cwd": t.Policy.Rel(dir),
-			"exitCode":   st,
-			"durationMs": time.Since(start).Milliseconds(),
-			"truncated":  truncated,
-		},
+		Truncated: cut,
+		Details:   details,
 	}, nil
 }
 
@@ -168,6 +227,12 @@ const maxForegroundOutput = 4 << 20
 // 直接进上下文）。所以再加一道按行的闸。
 const maxForegroundLines = 2000
 
+// maxFilteredLines 是**开了输出压缩**时的行数预算。
+//
+// 压缩靠注入 -json 之类的参数，输出行数会翻十几倍（实测 260 个测试 = 1051 行
+// JSON）；用 2000 行去截，过滤器只能在半截输入上数数，结果就偏低。
+const maxFilteredLines = 40000
+
 var nlByte = []byte{'\n'}
 
 // headLines 返回 p 中前 n 行（含每行结尾的 \n）；不足 n 行时原样返回。
@@ -187,10 +252,13 @@ func headLines(p []byte, n int) []byte {
 // 前台超时接管时，写入端（解释器）已经在往它写，后台会话只是接管读取，
 // 因此不会丢掉已经产生、但尚未被前台取走的输出。
 type sharedOutput struct {
-	mu        sync.Mutex
-	b         bytes.Buffer
-	limit     int
-	lines     int  // 已缓冲的完整行数（用于行数预算）
+	mu    sync.Mutex
+	b     bytes.Buffer
+	limit int
+	lines int // 已缓冲的完整行数（用于行数预算）
+	// lineLimit 是行数预算：默认 maxForegroundLines；开了输出压缩时放大
+	// （注入 -json 的输出会被先砍半，过滤器数出来的数就偏低）。
+	lineLimit int
 	drop      bool // 字节上限被突破
 	dropLines bool // 行数预算被突破
 	// onWrite 在每次写入后调用（锁外），用来唤醒被接管会话的等待者。
@@ -201,7 +269,23 @@ func newSharedOutput(limit int) *sharedOutput {
 	if limit <= 0 {
 		limit = maxForegroundOutput
 	}
-	return &sharedOutput{limit: limit}
+	return &sharedOutput{limit: limit, lineLimit: maxForegroundLines}
+}
+
+// setLineLimit 改行数预算。只能在开始写入（进程起跑）之前调。
+func (o *sharedOutput) setLineLimit(n int) {
+	if n > 0 {
+		o.lineLimit = n
+	}
+}
+
+// truncated 报告缓冲是否被上限截断（字节或行）。
+//
+// 输出压缩靠它判断「计数可不可信」：截断后过滤器只看到一部分输出。
+func (o *sharedOutput) truncated() bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.drop || o.dropLines
 }
 
 // setOnWrite 设置写入回调（Attach 时接上会话的 signal）。
@@ -223,8 +307,8 @@ func (o *sharedOutput) Write(p []byte) (int, error) {
 		}
 		return orig, nil
 	}
-	if nl := bytes.Count(p, nlByte); o.lines+nl > maxForegroundLines {
-		keep := maxForegroundLines - o.lines
+	if nl := bytes.Count(p, nlByte); o.lines+nl > o.lineLimit {
+		keep := o.lineLimit - o.lines
 		if keep > 0 {
 			head := headLines(p, keep)
 			o.b.Write(head)
@@ -312,8 +396,9 @@ type liveProc struct {
 
 // runForeground 在前台运行命令。超时不杀进程、也不重跑，
 // 而是把仍在运行的进程（liveProc）交给调用方接管为后台会话。
-func runForeground(ctx context.Context, policy Policy, command, dir string, env map[string]string, timeout time.Duration) (string, int, bool, *liveProc, error) {
+func runForeground(ctx context.Context, policy Policy, command, dir string, env map[string]string, timeout time.Duration, lineLimit int) (string, int, bool, *liveProc, bool, error) {
 	out := newSharedOutput(maxForegroundOutput)
+	out.setLineLimit(lineLimit)
 
 	// 进程的生命周期不能绑在本次 turn 上：超时后被接管为后台会话时，
 	// 调用方的 ctx 往往随 turn 结束而取消，那会把后台命令一起杀掉。
@@ -322,11 +407,11 @@ func runForeground(ctx context.Context, policy Policy, command, dir string, env 
 	p, err := newShellProcess(procCtx, command, dir, env, out, out, policy)
 	if err != nil {
 		cancel()
-		return "", -1, false, nil, err
+		return "", -1, false, nil, false, err
 	}
 	if err := p.Start(); err != nil {
 		cancel()
-		return "", -1, false, nil, err
+		return "", -1, false, nil, false, err
 	}
 
 	done := make(chan waitResult, 1)
@@ -343,15 +428,15 @@ func runForeground(ctx context.Context, policy Policy, command, dir string, env 
 		cancel()
 		if r.err != nil {
 			if ctx.Err() != nil {
-				return out.String(), -1, false, nil, ctx.Err()
+				return out.String(), -1, false, nil, out.truncated(), ctx.Err()
 			}
-			return out.String(), -1, false, nil, r.err
+			return out.String(), -1, false, nil, out.truncated(), r.err
 		}
-		return out.String(), r.code, false, nil, nil
+		return out.String(), r.code, false, nil, out.truncated(), nil
 
 	case <-timer.C:
 		// 不 Kill：写端继续跑，后台会话保留 cancel 以支持 bash_kill。
-		return out.String(), -1, true, &liveProc{proc: p, out: out, done: done, cancel: cancel}, nil
+		return out.String(), -1, true, &liveProc{proc: p, out: out, done: done, cancel: cancel}, out.truncated(), nil
 
 	case <-ctx.Done():
 		p.Kill()
@@ -361,7 +446,7 @@ func runForeground(ctx context.Context, policy Policy, command, dir string, env 
 		case <-time.After(killGrace):
 			// 内建死循环拦不住：放弃等待，别把整个 turn 挂在这里。
 		}
-		return out.String(), -1, false, nil, ctx.Err()
+		return out.String(), -1, false, nil, out.truncated(), ctx.Err()
 	}
 }
 

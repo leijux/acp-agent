@@ -8,12 +8,13 @@ require (
 	github.com/MoeForge/moejs v0.1.0
 	github.com/aymanbagabas/go-osc52/v2 v2.0.1
 	github.com/charmbracelet/x/ansi v0.11.9
+	github.com/edouard-claude/snip v0.27.0
 	github.com/go-ego/gse v1.1.0
 	github.com/google/uuid v1.6.0
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	golang.org/x/term v0.45.0
 	golang.org/x/text v0.43.0
-	modernc.org/sqlite v1.45.0
+	modernc.org/sqlite v1.46.1
 	mvdan.cc/sh/v3 v3.14.1
 )
 
@@ -41,6 +42,7 @@ require (
 	github.com/vcaesar/cedar v0.50.0 // indirect
 	github.com/xo/terminfo v1.0.0 // indirect
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
+	go.yaml.in/yaml/v3 v3.0.5 // indirect
 	golang.org/x/exp v0.0.0-20251023183803-a4bb9ffd2546 // indirect
 	golang.org/x/oauth2 v0.35.0 // indirect
 	golang.org/x/sync v0.24.0 // indirect

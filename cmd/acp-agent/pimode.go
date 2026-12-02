@@ -154,6 +154,9 @@ func applyRunMode(f *flags, cfg *Config) error {
 	if f.noSkills {
 		cfg.DisableSkills = true
 	}
+	if f.filterOutput {
+		cfg.FilterOutput = true
+	}
 	if f.noSession {
 		cfg.Session = ""
 		cfg.NoSession = true

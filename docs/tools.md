@@ -128,7 +128,40 @@ name / description / location，**正文按需加载** —— 几十个技能常
 - 前台超时被接管的会话走 `sharedOutput`，它的写入也接了 signal，两种来源行为一致。
 - 结果状态行保持旧格式 `[running]` / `[done(exit N)]`，只在等待超时/取消时加后缀。
 
-### 等后台任务时交出这一轮（`AwaitWakeUp`，当前只给 TUI）
+### 命令输出压缩（`--filter-output`，默认关）
+
+`bash` 工具的输出去掉噪声：`go test ./...` 成功时只留一行 `260 passed, 0 failed`，
+`go build` 成功时是 `ok (compiled)`。实现在 `internal/snip/`，用的是
+[snip](https://github.com/edouard-claude/snip) 的 `pkg/filter` + `pkg/engine`（YAML 过滤器当数据用，
+不引入它的 CLI / SQLite）。
+
+为什么这么小心：过滤器有**两种会撒谎的用法**，实测都踩到过——
+
+| 用法 | 结果 | 我们的做法 |
+|---|---|---|
+| 不给它 CLI 会注入的参数（`go-test` 要 `-json`，`git-status` 要 `--porcelain`） | 纯文本 `go test` 输出被压成 **“No tests found”**；`git status` 被压成 **“On: 1 / no: 1”** | `Plan` 自己按 `Filter.Inject` 补参数，补不上（认不出子命令位置）就整条放弃 |
+| 失败时也压缩 | `1 passed, 1 failed` —— 测试名、断言、`file:line` 全没了 | **只在退出码 0 时用压缩结果**，非 0 一律给原文 |
+
+其余边界：
+
+- **白名单**（`internal/snip` 的 `allow`）：`go-test`、`go-build`、`go-vet`、`git-status`。
+  `git-diff` 故意不放——它默认把 patch 换成 diffstat，模型要补丁时就是丢信息。
+- **只接受单个简单命令**：带 `|` `&&` `;` `>` `$(...)` 的一律不过滤（管道之后的输出
+  已经不是过滤器假设的形态）。`go -C dir test` 这种全局选项在前的形态 snip 自己也不解析，
+  我们跟着不猜。
+- **原文落底**：压缩后把完整原文写到 `<temp>/acp-agent-output/output-*.log`，
+  结果里给出路径（`[完整原文 C:\…\output-….log]`）与 `Details.rawOutput`。
+  落盘失败就退回原文——没有完整原文可查的压缩就是在赌模型不需要细节。
+- **行数预算放大**：注入 `-json` 后行数会翻十几倍（实测 260 个测试 = 1051 行），
+  所以开了压缩时前台行数预算从 2000 提到 40000（`maxFilteredLines`）；万一还是被截断，
+  结果里会注明「计数可能偏低」（此时退出码仍然可信）。
+- **只影响前台命令**：`background=true` 与转后台的会话不压缩（那时退出码还不知道，
+  而压缩的前提就是「命令成功」）。
+- **失败不影响功能**：过滤器载入失败（YAML 写错）就不开，bash 照常跑。
+
+配置：`--filter-output` / `filterOutput`，额外过滤器目录用 `filterDirs`（同名覆盖内置）。
+
+## 等后台任务时交出这一轮（`AwaitWakeUp`，当前只给 TUI）
 
 上面那套等待是在**工具内部**阻塞的：整个 turn 被一个 `bash_output` 占着，用户拿不回
 控制权，ACP 客户端也一直显示「思考中」。能自己开一轮的宿主（当前只有 TUI）可以

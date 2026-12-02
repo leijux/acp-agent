@@ -50,6 +50,7 @@ Windows 为 `%AppData%\acp-agent\config.json`；`ACP_AGENT_CONFIG` 可指定其�
 | `temperature` | `ACP_AGENT_TEMPERATURE` | 非法值静默忽略 |
 | `thinkingLevel` | `ACP_AGENT_THINKING` | `off` / `minimal` / `low` / `medium`（默认）/ `high` / `max`；DeepSeek 侧 `off`→`thinking.type=disabled`、`minimal|low`→`effort=low`、`medium|high`→`effort=high`、`max`→`effort=max`；其他端点不注入该字段 |
 | `disableTools` | — | 不注册的工具名数组 |
+| `filterOutput` / `filterDirs` | — | 压缩 bash 输出（白名单命令 + 只在成功时）；`filterDirs` 是额外的 YAML 过滤器目录，同名覆盖内置。见 [tools.md](tools.md) |
 | `noMCP` | — | `true` 时不连接任何 MCP server（子代理默认开启） |
 | `subagent` | — | 子代理启动方式，见下表；缺省用自身 + `--acp` |
 | `web` | `ACP_AGENT_WEB_SEARCH_PROVIDER` 等 | `web_search` / `web_fetch` 后端，见下 |
@@ -340,6 +341,7 @@ echo "把 go.mod 的 Go 版本升到 1.28" \
 | `--extension <file>` | 从扩展文件里的 `JSON.parse("…")` 取 MCP server，叠加到已读到的 MCP 配置上。两种形状都收：`{"mcpServers":{…}}` 与**裸 map** `{"<name>":{…}}`（Multica MUL-7812 生成的 `mcp-extension.mjs` 是后者）；脚本里有多处 `JSON.parse` 会逐个试，取第一份能用的；找不到会打一行警告。坏条目逐个跳过，不拖垮运行 |
 | `--no-session` / `--no-context-files` | 不读也不写会话文件 / 不注入 `AGENTS.md` 等上下文文件 |
 | `--no-mentions` | 不展开提示词里的 `@文件` / `@文件夹`（默认展开；贴邮件或含 `@` 的代码时用）。语义与预算见 [mentions.md](mentions.md) |
+| `--filter-output` | 压缩 `bash` 输出：`go test` 成功时只留 `260 passed, 0 failed`，`go build` 是 `ok (compiled)`，`git status` 用 porcelain + 状态计数。**只在退出码 0 时压缩**（失败给原文），原文落临时文件并给出路径。默认关：它可能改变实际执行的命令（`go test` → `go test -json`）。实现、白名单与坑见 [tools.md](tools.md) |
 | `--no-skills` | 不加载 `.agents/skills`（技能发现见 [skills.md](skills.md)） |
 | `--no-pi-skills` | 不读 Pi 私有技能目录（`<root>/.pi/skills`、`~/.pi/agent/skills`）。**默认读**：Multica 按这个布局给每个智能体下发不同技能，且同名时压过 `.agents/skills` |
 | `--no-builtin-skills` | 不加载编译进二进制的内嵌技能（当前只有 `memory` 的用法说明）。磁盘技能照常发现，也照样能压过内置版本（见 [skills.md](skills.md) §12） |

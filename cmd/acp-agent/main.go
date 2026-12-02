@@ -109,6 +109,8 @@ type flags struct {
 	noSkills        bool
 	noPiSkills      bool
 	noBuiltinSkills bool
+	// filterOutput 打开 bash 输出的压缩（见 internal/snip）。
+	filterOutput bool
 	// skillFiles 是 Pi 的 --skill（可重复）：调用方显式点名的 SKILL.md。
 	// Multica MUL-8421 起用它下发 per-agent 技能（不再依赖项目目录里的 .pi/skills）。
 	skillFiles []string
@@ -178,6 +180,9 @@ func newFlagSet(f *flags) *flag.FlagSet {
 	// --no-skills / --no-prompt-templates：Pi 探测目录时会带。no-skills 现在是
 	// 真的（关掉 .agents/skills 发现）；prompt 模板仍未实现。
 	fs.BoolVar(&f.noSkills, "no-skills", false, "不加载技能（Pi 兼容）")
+	// 输出压缩：白名单命令（go test/build/vet、git status）成功时只留摘要，
+	// 失败给原文，原文落临时目录。默认关：它可能改变实际执行的命令。
+	fs.BoolVar(&f.filterOutput, "filter-output", false, "压缩 bash 输出（go test/build/vet、git status）；失败时仍给原文")
 	// 默认读 Pi 私有布局（<root>/.pi/skills、~/.pi/agent/skills）：那是编排器
 	// （Multica 等）下发 per-agent 技能的唯一天道；万一仓库里恰好有 .pi/skills
 	// 不想被读，用这个 flag 关掉。
@@ -632,6 +637,9 @@ func newApp(ctx context.Context, cfg Config, prov agent.Provider, model agent.Mo
 		// 只有 TUI 能「自己开一轮」，所以只有它开启等待/唤醒：
 		// ACP、--mode json|rpc、一次性 -p 都没有唤醒手段，开了就是丢结果。
 		AwaitWakeUp: tuiMode,
+		// 输出压缩：默认关，开了才载入过滤器（见 internal/snip）。
+		FilterOutput: cfg.FilterOutput,
+		FilterDirs:   cfg.FilterDirs,
 	})
 	if memStore != nil {
 		// 库句柄挂在 app 级 registry 上：进程退出时关一次。
