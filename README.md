@@ -34,7 +34,7 @@
 
 ### 跨会话的持久记忆
 
-- **`memory` 工具**（`remember` / `recall` / `search` / `link` / `show` / `forget` / `status`）：SQLite 四图知识库（temporal / entity / causal / semantic）+ 意图自适应召回 + 重要性衰减 + 自动裁剪。引擎取自 [mnemon](https://github.com/mnemon-dev/mnemon)（Apache-2.0，见 [third_party/mnemon](third_party/mnemon/README.md)），**纯 Go 无 cgo**（`modernc.org/sqlite`）。
+- **`memory` 工具**（`remember` / `recall` / `search` / `link` / `show` / `forget` / `status`）：SQLite 四图知识库（temporal / entity / causal / semantic）+ 意图自适应召回 + 重要性衰减 + 自动裁剪。引擎取自 [mnemon](https://github.com/mnemon-dev/mnemon)（Apache-2.0，来源与改动清单 + 许可正文见 [internal/memory/README.md](internal/memory/README.md)），**纯 Go 无 cgo**（`modernc.org/sqlite`）。
 - 默认落地在 `%AppData%\acp-agent\memory\mnemon.db`，**不配嵌入端点就没有任何网络请求**；`ACP_AGENT_MEMORY=off` 整体关掉。
 - **自动召回**：每次新输入时宿主代查一次库（最多 5 条、整体截到 1500 字符），包成 `<memory_context>` 拼进 system prompt 末尾；同一 run 的多轮工具调用复用这一次结果。`ACP_AGENT_AUTO_RECALL=off` 只关自动注入，`memory` 工具照旧可用（见 `internal/agent` 的 `Options.AutoRecall`）。
 - 怎么用写在**内嵌技能**里（`internal/skills/builtin/memory/SKILL.md`、`builtin/acp-agent/SKILL.md`，`//go:embed` 编进二进制）：只在命中描述时才加载，不占常驻 prompt；同名磁盘技能自动压过它。后者是这个智能体自己的说明书（工具清单、权限三档、`config.json` 常用键、技能发现顺序）。
@@ -135,8 +135,7 @@ internal/kernel/    moejs 里的上下文引擎（Turn / ApplyCompression / Sear
 internal/agent/     Pi agent loop：entry 树会话、turn loop、压缩编排、事件
 internal/tools/     Go 版 Pi 工具集（bash 内置解释器、并发调度、路径与命令策略）
 internal/skills/    Agent Skills（.agents/skills）：发现、frontmatter 校验、prompt 注入（+ `builtin/` 内嵌技能）
-internal/memory/    持久记忆引擎（四图 SQLite，来自 mnemon）+ 进程内门面
-third_party/mnemon/ 第三方代码来源与许可正文（Apache-2.0）
+internal/memory/    持久记忆引擎（四图 SQLite，来自 mnemon）+ 进程内门面（许可正文与来源在同目录 README/LICENSE）
 internal/acp/       ACP v1：Agent 侧（stdio JSON-RPC）+ Client 侧子代理
 internal/tui/       Bubble Tea 块视图（行 sink、布局/视口、拖选、自绘输入行）
 internal/provider/  OpenAI 兼容流式客户端、SSE、重试、模型注册表（含峰谷定价）

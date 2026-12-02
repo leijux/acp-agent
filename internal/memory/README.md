@@ -1,7 +1,7 @@
-# mnemon（第三方代码来源）
+# mnemon（第三方代码来源 / 许可）
 
-`internal/memory/` 是 [mnemon](https://github.com/mnemon-dev/mnemon) 的 Go 引擎移植版，
-不是独立依赖，也不对应某个 module。
+本目录的 Go 代码是 [mnemon](https://github.com/mnemon-dev/mnemon) 的引擎移植版，
+不是独立依赖，也不对应某个 module。许可正文见同目录的 `LICENSE`（Apache-2.0）。
 
 | 项 | 值 |
 |---|---|

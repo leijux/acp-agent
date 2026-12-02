@@ -1,8 +1,8 @@
 // Package memory 是内嵌持久记忆引擎的进程内门面。
 //
 // 引擎（four-graph store + 意图自适应召回 + 重要性衰减）来自 mnemon
-// (github.com/mnemon-dev/mnemon, Apache-2.0)，来源与改动清单见
-// third_party/mnemon/README.md：
+// (github.com/mnemon-dev/mnemon, Apache-2.0)，来源与改动清单见同目录的
+// README.md（许可正文是 LICENSE）：
 //
 //	store/    SQLite 表结构与全部读写（含自动裁剪、软删除、oplog）
 //	search/   关键词打分、意图判定、图召回（RRF 锚点 + beam search + 重排）

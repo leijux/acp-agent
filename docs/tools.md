@@ -336,7 +336,7 @@ task test:native        # 用系统 shell 跑同一套 tools 测试
 ## 记忆（memory）
 
 跨会话/跨项目的持久记忆。引擎在 `internal/memory`（SQLite 四图知识库，抄自
-[mnemon](https://github.com/mnemon-dev/mnemon)，见 `third_party/mnemon/README.md`），
+[mnemon](https://github.com/mnemon-dev/mnemon)，见 `internal/memory/README.md` 与同目录的 `LICENSE`），
 `internal/tools/memory.go` 只负责把一个动作式工具映射到引擎。
 
 | action | 参数 | 行为 |
