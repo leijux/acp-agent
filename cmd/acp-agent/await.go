@@ -266,9 +266,15 @@ func (s *awaitSupervisor) Pending() []awaitInfo {
 //
 // 只停「唤醒」，不终止命令/子代理本身：等待是宿主的便利，杀进程得用
 // bash_kill / subagent_kill（模型也可能还想看它的结果）。
+//
+// 从 seen 里同步删掉（而不是等 watcher goroutine 醒过来再删）：否则 /await
+// 刚取消完还是列出来，/await cancel all 也会把已取消的再数一遍。
 func (s *awaitSupervisor) Cancel(id string) bool {
 	s.mu.Lock()
 	w, ok := s.seen[id]
+	if ok {
+		delete(s.seen, id)
+	}
 	s.mu.Unlock()
 	if !ok {
 		return false
@@ -281,8 +287,9 @@ func (s *awaitSupervisor) Cancel(id string) bool {
 func (s *awaitSupervisor) CancelAll() int {
 	s.mu.Lock()
 	list := make([]*awaitWatch, 0, len(s.seen))
-	for _, w := range s.seen {
+	for id, w := range s.seen {
 		list = append(list, w)
+		delete(s.seen, id)
 	}
 	s.mu.Unlock()
 	for _, w := range list {

@@ -394,3 +394,64 @@ func TestAwaitSupervisorRealSubagent(t *testing.T) {
 		t.Fatal("等不到唤醒消息")
 	}
 }
+
+// /await 是给人用的入口：列表要说清「在等谁、等多久、还剩多少预算」，
+// cancel 必须区分「停唤醒」与「杀任务」（否则用户会以为命令被终止了）。
+func TestPrintAwait(t *testing.T) {
+	var buf strings.Builder
+	a := &app{term: &terminal{out: &buf}}
+
+	// 非 TUI（-p / --acp / --mode json|rpc）没有 supervisor：解释一句，别报错。
+	if err := a.printAwait(""); err != nil {
+		t.Fatalf("非 TUI 下不该报错: %v", err)
+	}
+	if !strings.Contains(buf.String(), "只在交互界面") {
+		t.Fatalf("应说明只在交互界面有效: %q", buf.String())
+	}
+
+	r := newFakeReader()
+	w := newFakeWaiter()
+	sup := newAwaitSupervisor(r, w)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	a.await = sup
+
+	sup.Submit(ctx, []*tools.Await{
+		{Kind: tools.AwaitBashExit, ID: "bash-2", Label: "bash-2"},
+		{Kind: tools.AwaitSubagent, ID: "sub-1", Label: "sub-1"},
+	})
+	<-r.started
+	<-w.started
+
+	buf.Reset()
+	if err := a.printAwait(""); err != nil {
+		t.Fatalf("printAwait: %v", err)
+	}
+	for _, want := range []string{"bash-2", "sub-1", "后台命令", "子代理", "已等", "本会话已用 2/20"} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("列表缺少 %q:\n%s", want, buf.String())
+		}
+	}
+
+	buf.Reset()
+	if err := a.printAwait("cancel bash-2"); err != nil {
+		t.Fatalf("cancel: %v", err)
+	}
+	if !strings.Contains(buf.String(), "还在跑") {
+		t.Errorf("取消提示应说明任务没被杀:\n%s", buf.String())
+	}
+	if err := a.printAwait("cancel bash-404"); err == nil {
+		t.Error("取消不存在的 id 应报错")
+	}
+	if err := a.printAwait("cancel"); err == nil {
+		t.Error("cancel 不带参数应报用法")
+	}
+
+	buf.Reset()
+	if err := a.printAwait("cancel all"); err != nil {
+		t.Fatalf("cancel all: %v", err)
+	}
+	if !strings.Contains(buf.String(), "已取消 1 条") {
+		t.Errorf("bash-2 已取消，应只剩 1 条:\n%s", buf.String())
+	}
+}
