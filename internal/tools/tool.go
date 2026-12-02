@@ -81,12 +81,15 @@ type Block struct {
 	End      int         `json:"endLine,omitempty"`   // read: 结束行
 }
 
-// AwaitKind 是「等什么」的类型。目前只有 bash 会话结束一种。
+// AwaitKind 是「等什么」的类型。目前有两种：后台 bash 会话、后台子代理任务。
 type AwaitKind string
 
 const (
 	// AwaitBashExit 表示等某个后台 bash 会话退出。
 	AwaitBashExit AwaitKind = "bash_exit"
+	// AwaitSubagent 表示等某个后台子代理任务结束。
+	// 与 bash 不同，子代理没有「输出流」可分页读，唤醒时带的是结论。
+	AwaitSubagent AwaitKind = "subagent_exit"
 )
 
 // Await 是工具上抛给宿主的「我要等一个外部事件」。

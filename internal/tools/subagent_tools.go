@@ -13,23 +13,58 @@ import (
 )
 
 // SubagentOutputTool 读取后台子代理任务的结论。
-type SubagentOutputTool struct{ Manager *SubagentManager }
+type SubagentOutputTool struct {
+	Manager *SubagentManager
+	// AwaitWakeUp 表示宿主能接管「等子代理结束」（Result.Await）：
+	// 为 true 时 wait=exit 不再阻塞（子代理常常跑几分钟，阻塞会把整轮卡住），
+	// 而是把等待上抛给宿主，由它在结束后唤醒。
+	AwaitWakeUp bool
+}
 
-func NewSubagentOutputTool(m *SubagentManager) *SubagentOutputTool {
-	return &SubagentOutputTool{Manager: m}
+func NewSubagentOutputTool(m *SubagentManager, awaitWakeUp bool) *SubagentOutputTool {
+	return &SubagentOutputTool{Manager: m, AwaitWakeUp: awaitWakeUp}
+}
+
+// Subagents 返回注册表里子代理工具所用的管理器（没注册子代理工具时为 nil）。
+//
+// 宿主要接管「等子代理结束」（Result.Await 的 AwaitSubagent）时用它：必须是
+// 工具真正在用的那个管理器，否则 Wait 只会报「找不到任务」。
+func Subagents(r *Registry) *SubagentManager {
+	if r == nil {
+		return nil
+	}
+	t, ok := r.Get("subagent_output")
+	if !ok {
+		return nil
+	}
+	s, ok := t.(*SubagentOutputTool)
+	if !ok {
+		return nil
+	}
+	return s.Manager
 }
 
 func (*SubagentOutputTool) Name() string { return "subagent_output" }
-func (*SubagentOutputTool) Description() string {
+func (t *SubagentOutputTool) Description() string {
+	if t.AwaitWakeUp {
+		return "读取 delegate 起的后台子代理任务。不给 id 时列出全部任务。" +
+			"wait=exit 不会阻塞：工具立刻返回当前快照并转入后台等待，" +
+			"任务结束时宿主自动叫醒你（无需反复轮询）；" +
+			"结论只有第一次读时会完整返回，之后仍可反复读（文本不会被消费）。"
+	}
 	return "读取 delegate 起的后台子代理任务。不给 id 时列出全部任务。" +
 		"wait=exit 会阻塞到任务结束（比反复轮询省 token），默认立即返回当前状态。" +
 		"任务结束后结论只有第一次读时会完整返回，之后仍可反复读（文本不会被消费）。"
 }
-func (*SubagentOutputTool) Parameters() map[string]any {
+func (t *SubagentOutputTool) Parameters() map[string]any {
+	timeoutHint := "等待超时毫秒（exit 默认 120000，上限 300000）"
+	if t.AwaitWakeUp {
+		timeoutHint = "阻塞等待的超时毫秒（转后台等待时由宿主控制：默认 10 分钟后唤醒；上限 300000）"
+	}
 	return Schema(map[string]any{
 		"id":        Prop("string", "delegate 返回的 jobId（如 sub-1）；留空列出全部任务"),
 		"wait":      Prop("string", "none（默认，立即返回）| exit（等到任务结束）"),
-		"timeoutMs": PropInt("等待超时毫秒（exit 默认 120000，上限 300000）", 0),
+		"timeoutMs": PropInt(timeoutHint, 0),
 	})
 }
 
@@ -63,6 +98,14 @@ func (t *SubagentOutputTool) Execute(ctx context.Context, a Args) (Result, error
 	if err != nil {
 		return ErrorResult("%v", err), nil
 	}
+	// 宿主能接管等待时，先把快照交回去、把「等什么」上抛：
+	// 子代理经常跑几分钟，阻塞会占着 executor 槽位与整个 turn。
+	// 已经结束的任务照旧一次给完（不折腾宿主）。
+	if t.AwaitWakeUp && until != WaitNone {
+		if job, finished, werr := t.Manager.Wait(ctx, id, WaitNone, 0); werr == nil && !finished {
+			return t.awaitResult(job), nil
+		}
+	}
 	timeoutMs := a.Int("timeoutMs", 0)
 	if timeoutMs <= 0 {
 		timeoutMs = int64(defaultSubagentWait / time.Millisecond)
@@ -90,6 +133,27 @@ func (t *SubagentOutputTool) Execute(ctx context.Context, a Args) (Result, error
 			"done": finished, "cancelled": job.Cancelled, "err": job.Err,
 		},
 	}, nil
+}
+
+// awaitResult 把「转后台等待」包成一个结果：先给出当前快照，再挂上 Await。
+//
+// 措辞与 bash_output 一致，但换掉能干的动作：子代理没有输出流可分页读，
+// 所以提示的是 subagent_kill（而不是 subagent_output 反复轮询）。
+func (t *SubagentOutputTool) awaitResult(job SubagentJob) Result {
+	text := renderSubagentJob(job, 24<<10)
+	text += fmt.Sprintf("\n\n[%s [running] 已转入后台等待：任务结束或出错时会自动叫醒你，"+
+		"不需要再调 subagent_output；想主动查/终止可以用 subagent_output(wait=\"none\") 或 subagent_kill]", job.ID)
+	return Result{
+		Content: []Block{{Kind: KindText, Text: text}},
+		Details: map[string]any{
+			"id": job.ID, "role": job.Role, "running": true, "done": false, "awaiting": true,
+		},
+		Await: &Await{
+			Kind:  AwaitSubagent,
+			ID:    job.ID,
+			Label: job.ID,
+		},
+	}
 }
 
 // SubagentKillTool 终止后台子代理任务。

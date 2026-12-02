@@ -38,7 +38,7 @@ results := ex.Execute(ctx, []tools.Call{
 | `web_search` | ✅ | 多 query 并发检索；后端在 `internal/web`（duckduckgo 免 key / searxng / tavily / brave / exa） |
 | `web_fetch` | ✅ | 抓正文：HTML→纯文本（去 nav/footer/script，代码块保留围栏）、GB18030/UTF-16 自动解码、字节+字符双上限 |
 | `delegate` | ❌ | 子代理委派：通过 **ACP** 拉起子进程（默认自身），**默认后台跑**、立即返回 jobId |
-| `subagent_output` | ✅ | 读后台子代理结论：不给 id 列出全部，`wait=exit` 阻塞到结束 |
+| `subagent_output` | ✅ | 读后台子代理结论：不给 id 列出全部，`wait=exit` 阻塞到结束（TUI 下转为转后台等待 + 自动唤醒）|
 | `subagent_kill` | ❌ | 终止后台子代理任务（`id` 或 `all`） |
 | `parallel` | ❌ | 元工具：模型一次提交多个只读调用，本地并发执行 |
 | `context_check` | ✅ | 看上下文占用与 kernel 推荐的可压区间（后端由 agent 注入） |
@@ -136,9 +136,16 @@ name / description / location，**正文按需加载** —— 几十个技能常
 
 | 环节 | 发生什么 |
 |---|---|
-| 工具 | `wait=exit/output` 且宿主声明了能力 → 不阻塞，返回当前快照 + `Result.Await{ID, Cursor, Filter}`，文本写「已转入后台等待」 |
+| 工具 | `wait=exit` 且宿主声明了能力 → 不阻塞，返回当前快照 + `Result.Await{Kind, ID, Cursor, Filter}`，文本写「已转入后台等待」 |
 | agent | `runTools` 把 `Result.Await` 收进 `RunResult.Awaiting`，本轮正常结束（tool_call / tool_result 仍然成对落进历史，**不改写已发出的消息**） |
-| 宿主 | `cmd/acp-agent/await.go` 的 supervisor 在后台 `Read(..., WaitExit, 10min)`，结束后注入一条**新的 user 消息** `<task_notification id="bash-3" status="exit" exitCode=0>` 并开下一轮 |
+| 宿主 | `cmd/acp-agent/await.go` 的 supervisor 在后台等，结束后注入一条**新的 user 消息** `<task_notification id="bash-3" status="exit" exitCode=0 cursor=29>` 并开下一轮 |
+
+参与的工具（`AwaitKind`）：
+
+| Kind | 工具 | supervisor 怎么等 | 唤醒消息带什么 |
+|---|---|---|---|
+| `AwaitBashExit` | `bash_output(wait=exit/output)` | `BashManager.Read(..., WaitExit, 10min)` | 新的输出 + `exitCode` + `cursor` |
+| `AwaitSubagent` | `subagent_output(wait=exit)` | `SubagentManager.Wait(..., WaitExit, 10min)` | 结论 / 失败原因 + `role` |
 
 规则与边界：
 
@@ -150,10 +157,15 @@ name / description / location，**正文按需加载** —— 几十个技能常
   怎么继续/终止」，不让一条卡死的命令把会话永远挂在等待态。
 - **一次会话最多 20 次等待**（`awaitMaxPerSession`），每醒一次都是一次完整模型请求；
   用完直接回一条 `status="budget_exhausted"`，而不是静默丢掉。
-- **同一会话只挂一个 watcher**：`parallel` 里两个 `bash_output` 指向同一个 `sessionId`
+- **同一资源只挂一个 watcher**：`parallel` 里两个 `bash_output` 指向同一个 `sessionId`
   只唤醒一次，不重复开轮。
-- **等待期间用户可以照常输入**：新输入先跑；通知若在轮次中途到达，走 `FollowUp`
-  排到本轮之后，不抢同一个 session。
+- **等待期间用户可以照常输入**：新输入先跑；通知若在轮次中途到达，先攒在提交循环
+  自己的 `pendingWake` 里，等这一轮结束再开（**不能**用 `agent.FollowUp`：它只在一轮
+  内部被取走，唤醒往往落在「run 已返回、turnDone 还没发出」那几微秒，交给 agent 就
+  等于寄给一个已经结束的 run）。
+- **`/await` 可以列出与取消**：`/await` 显示在等谁、已等多久、本会话用了几次；
+  `/await cancel <id|all>` 只停唤醒（命令/子代理还在跑，要停用 `bash_kill` /
+  `subagent_kill`），且**不注入历史**。`/await` 是唯一在运行中也立即执行的斜杠命令。
 - **唤醒消息是普通 user 消息**，带 `<task_notification>` 标签并写明「宿主自动通知，
   不是用户输入」——否则模型容易把它当成新指令，甚至把命令重跑一遍。
 - 已经结束的会话不转后台：那一次就直接把全文和 `[done(exit N)]` 交出去。

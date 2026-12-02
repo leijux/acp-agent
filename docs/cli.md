@@ -145,7 +145,7 @@ acp-agent --no-mcp -p "..."             # 自己不连 MCP
 | 工具 | 参数 | 行为 |
 |---|---|---|
 | `delegate` | `agent` / `task` / `tasks[]` / `wait` / `timeoutMs` | 默认后台起任务、立即返回 `jobId`；`wait=true` 退化成阻塞到全部结束 |
-| `subagent_output` | `id` / `wait` / `timeoutMs` | 不给 `id` 列出全部任务；`wait=exit` 阻塞到结束（默认上限 120s，上限 300s）|
+| `subagent_output` | `id` / `wait` / `timeoutMs` | 不给 `id` 列出全部任务；`wait=exit` 阻塞到结束（默认上限 120s，上限 300s）；**TUI 下改为转后台等待、结束时自动唤醒**（见 docs/tools.md 的 AwaitWakeUp）|
 | `subagent_kill` | `id` / `all` | 终止任务（已结束的不会抱错）|
 
 运行时它在工具块里的样子（交互界面与 `-p` 一致）：
@@ -251,6 +251,7 @@ acp-agent --session ./x.jsonl  # 指定文件
   steering 插话 —— 当前这轮工具调用结束后、下一次模型请求前进入上下文，界面会
   打一行「↳ 已插话」。想立刻停下仍然按 `Esc`。斜杠命令不能插话（它改的是会话/
   工具/模型状态），会攒到这一轮结束后执行，并提示「命令将在当前任务结束后执行」。
+  例外是 `/await`：它只看/停宿主侧的唤醒，运行中反而最需要，所以立即执行。
 
 - `Esc` 中断当前 turn（空闲时清空输入）；`Ctrl-C` 先清输入、空输入时退出；
   `Ctrl-D` 退出；`Alt-Enter` 插入换行。
@@ -294,8 +295,9 @@ acp-agent --session ./x.jsonl  # 指定文件
   表格也**不做排版重排**，原样输出——否则 `-p` 的 stdout 会被对齐空格塞满，不好被别的程序消费。
 - `-p` 模式不渲染 Markdown：stdout 是给程序读的。
 
-命令：`/help`、`/new`、`/compact`、`/context`、`/model [id]`、`/tools`、`/cost`、
-`/save [path]`、`/session`、`/init`、`/exit`。
+命令：`/help`、`/new`、`/compact`、`/context`、`/await [cancel]`、`/model [id]`、
+`/tools`、`/cost`、`/save [path]`、`/session`、`/init`、`/mouse [on|off]`、`/freeze`、
+`/reload`、`/exit`。
 
 ### 2. `-p` 模式（脚本/管道）
 

@@ -121,7 +121,7 @@ func (a *app) tuiRepl(ctx context.Context, cont bool) error {
 	defer stopSub()
 	// 后台等待：只在本界面里有意义（它能在结束后自己开一轮）。
 	// 必须用 subCtx 而不是某一轮的 turnCtx —— turn 结束就 cancel 了。
-	sup := newAwaitSupervisor(a.bash)
+	sup := newAwaitSupervisor(a.bash, a.subagents)
 	a.await = sup
 	defer func() { a.await = nil }()
 	go a.tuiSubmitLoop(subCtx, ui, ctl, sup)
@@ -172,6 +172,13 @@ func decideSubmit(input string, busy bool) submitAction {
 		return submitSteer
 	}
 	return submitTurn
+}
+
+// isAwaitCmd 判断是否为 /await（包括 /await cancel …）。
+// 单独抽出来是因为 tuiSubmitLoop 要对它破例：运行中也立即执行。
+func isAwaitCmd(input string) bool {
+	fields := strings.Fields(strings.ToLower(input))
+	return len(fields) > 0 && fields[0] == "/await"
 }
 
 func (a *app) tuiSubmitLoop(ctx context.Context, ui *tui.UI, ctl *turnCtl, sup *awaitSupervisor) {
@@ -281,7 +288,16 @@ func (a *app) tuiSubmitLoop(ctx context.Context, ui *tui.UI, ctl *turnCtl, sup *
 				continue
 			}
 			// 运行中的命令不能插话（它改的是会话/工具/模型状态），先攒着。
+			// /await 例外：它只看/停宿主侧的唤醒，不碰会话与工具状态，
+			// 而「正在跑一轮、想取消某条等待」恰恰是最需要它的时候。
 			if busy && strings.HasPrefix(input, "/") {
+				if isAwaitCmd(input) {
+					if handle(input) {
+						ui.Quit()
+						return
+					}
+					continue
+				}
 				pending = append(pending, input)
 				a.setKind(kindSystem)
 				a.term.printf("%s\n", a.term.paint(cDim, "↳ 命令将在当前任务结束后执行"))

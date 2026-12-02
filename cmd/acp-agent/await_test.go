@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -40,7 +39,7 @@ func (f *fakeReader) Read(ctx context.Context, id string, _ int, _ string, _ too
 func TestAwaitSupervisorDedupesByID(t *testing.T) {
 	r := newFakeReader()
 	r.res = tools.ReadResult{Text: "done", Done: true, Next: 10}
-	sup := newAwaitSupervisor(r)
+	sup := newAwaitSupervisor(r, nil)
 	ctx := context.Background()
 
 	aw := &tools.Await{Kind: tools.AwaitBashExit, ID: "bash-1", Label: "bash-1"}
@@ -72,7 +71,7 @@ func TestAwaitSupervisorDedupesByID(t *testing.T) {
 // 等待次数有上限：用完立刻回一条 budget_exhausted，而不是静默丢。
 func TestAwaitSupervisorBudget(t *testing.T) {
 	r := newFakeReader()
-	sup := newAwaitSupervisor(r)
+	sup := newAwaitSupervisor(r, nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -118,7 +117,7 @@ func TestTaskNotification(t *testing.T) {
 	aw := &tools.Await{Kind: tools.AwaitBashExit, ID: "bash-7", Label: "bash-7"}
 
 	t.Run("正常退出", func(t *testing.T) {
-		got := taskNotification(aw, tools.ReadResult{Text: "ok\n", Done: true, Exit: 0, Next: 3}, nil)
+		got := taskNotification(aw, awaitOutcome{Status: "exit", Attrs: "exitCode=0 cursor=3", Text: "ok\n"})
 		for _, want := range []string{`status="exit"`, `exitCode=0`, "ok", "不是用户输入", "不要重复执行"} {
 			if !strings.Contains(got, want) {
 				t.Errorf("缺少 %q:\n%s", want, got)
@@ -127,7 +126,7 @@ func TestTaskNotification(t *testing.T) {
 	})
 
 	t.Run("超时", func(t *testing.T) {
-		got := taskNotification(aw, tools.ReadResult{Text: "partial", TimedOut: true, Next: 7}, nil)
+		got := taskNotification(aw, awaitOutcome{Status: "timeout", Attrs: "cursor=7", Text: "partial"})
 		if !strings.Contains(got, `status="timeout"`) || !strings.Contains(got, "还在跑") {
 			t.Errorf("超时文案不对:\n%s", got)
 		}
@@ -137,14 +136,14 @@ func TestTaskNotification(t *testing.T) {
 	})
 
 	t.Run("取消", func(t *testing.T) {
-		got := taskNotification(aw, tools.ReadResult{Canceled: true}, nil)
+		got := taskNotification(aw, awaitOutcome{Status: "canceled"})
 		if !strings.Contains(got, `status="canceled"`) {
 			t.Errorf("取消文案不对:\n%s", got)
 		}
 	})
 
 	t.Run("错误", func(t *testing.T) {
-		got := taskNotification(aw, tools.ReadResult{}, errors.New("未知 sessionId"))
+		got := taskNotification(aw, awaitOutcome{Status: "error", Text: "未知 sessionId"})
 		if !strings.Contains(got, `status="error"`) || !strings.Contains(got, "未知 sessionId") {
 			t.Errorf("错误文案不对:\n%s", got)
 		}
@@ -152,7 +151,7 @@ func TestTaskNotification(t *testing.T) {
 
 	t.Run("输出截断", func(t *testing.T) {
 		big := strings.Repeat("字", awaitNotifyMaxChars+50)
-		got := taskNotification(aw, tools.ReadResult{Text: big, Done: true}, nil)
+		got := taskNotification(aw, awaitOutcome{Status: "exit", Text: big})
 		if !strings.Contains(got, "输出已截断") {
 			t.Error("超长输出应标注截断")
 		}
@@ -205,7 +204,7 @@ func TestAwaitSupervisorRealBash(t *testing.T) {
 		t.Fatalf("缺少 sessionId: %s", res.Text())
 	}
 
-	sup := newAwaitSupervisor(mgr)
+	sup := newAwaitSupervisor(mgr, nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if got := sup.Submit(ctx, []*tools.Await{{Kind: tools.AwaitBashExit, ID: id, Label: id}}); len(got) != 1 {
@@ -221,6 +220,175 @@ func TestAwaitSupervisorRealBash(t *testing.T) {
 		}
 		if !strings.Contains(msg, "不是用户输入") {
 			t.Errorf("唤醒消息缺「不是用户输入」的限定:\n%s", msg)
+		}
+	case <-ctx.Done():
+		t.Fatal("等不到唤醒消息")
+	}
+}
+
+// fakeWaiter 是一个可控的 subagentWaiter：Wait 挂到 release 被关闭为止。
+type fakeWaiter struct {
+	started  chan string
+	release  chan struct{}
+	job      tools.SubagentJob
+	finished bool
+	err      error
+}
+
+func newFakeWaiter() *fakeWaiter {
+	return &fakeWaiter{started: make(chan string, 4), release: make(chan struct{})}
+}
+
+func (f *fakeWaiter) Wait(ctx context.Context, id string, _ tools.WaitUntil, _ time.Duration) (tools.SubagentJob, bool, error) {
+	select {
+	case f.started <- id:
+	default:
+	}
+	select {
+	case <-f.release:
+		return f.job, f.finished, f.err
+	case <-ctx.Done():
+		return f.job, false, ctx.Err()
+	}
+}
+
+// 子代理的唤醒文案必须换成它自己能干的事（subagent_output / subagent_kill），
+// 不能说成 bash —— 否则模型会去调一个跟 sub-1 无关的工具。
+func TestAwaitSupervisorSubagentWording(t *testing.T) {
+	w := newFakeWaiter()
+	w.job = tools.SubagentJob{ID: "sub-1", Role: "worker", Result: "结论-X", Finished: time.Now()}
+	w.finished = true
+	sup := newAwaitSupervisor(nil, w)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	aw := &tools.Await{Kind: tools.AwaitSubagent, ID: "sub-1", Label: "sub-1"}
+	if got := sup.Submit(ctx, []*tools.Await{aw}); len(got) != 1 {
+		t.Fatalf("Submit 接管数 = %v", got)
+	}
+	<-w.started
+	close(w.release)
+
+	select {
+	case msg := <-sup.Wake():
+		for _, want := range []string{`id="sub-1"`, `status="exit"`, "role=worker", "结论-X", "子代理已结束", "不是用户输入"} {
+			if !strings.Contains(msg, want) {
+				t.Errorf("缺少 %q:\n%s", want, msg)
+			}
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("没有收到唤醒消息")
+	}
+}
+
+// 子代理超时的文案：指向 subagent_output / subagent_kill，而不是 bash_*。
+func TestSubagentTimeoutNote(t *testing.T) {
+	got := taskNotification(
+		&tools.Await{Kind: tools.AwaitSubagent, ID: "sub-2"},
+		awaitOutcome{Status: "timeout", Attrs: "role=researcher", Text: "(任务仍在运行，暂无结论)"},
+	)
+	for _, want := range []string{`status="timeout"`, "还在跑", "subagent_output", "subagent_kill"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("缺少 %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "bash_kill") {
+		t.Errorf("子代理的通知不该提 bash_kill:\n%s", got)
+	}
+}
+
+// /await cancel 只停唤醒，不注入历史：取消之后既不该有唤醒消息，
+// 列表里也该把它摘掉。
+func TestAwaitCancelStopsWake(t *testing.T) {
+	r := newFakeReader()
+	sup := newAwaitSupervisor(r, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	if got := sup.Submit(ctx, []*tools.Await{
+		{Kind: tools.AwaitBashExit, ID: "bash-1", Label: "bash-1"},
+	}); len(got) != 1 {
+		t.Fatalf("Submit 接管数 = %v", got)
+	}
+	<-r.started
+
+	if !sup.Cancel("bash-1") {
+		t.Fatal("Cancel 应返回 true")
+	}
+	if sup.Cancel("bash-404") {
+		t.Fatal("不存在的 id 应返回 false")
+	}
+
+	// watcher 退出并把自己从列表里摘掉
+	deadline := time.Now().Add(2 * time.Second)
+	for len(sup.Pending()) != 0 {
+		if time.Now().After(deadline) {
+			t.Fatalf("取消后列表没清空: %v", sup.Pending())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	select {
+	case msg := <-sup.Wake():
+		t.Fatalf("取消后不该再唤醒，收到:\n%s", msg)
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+// /await 列表与预算：Pending 给出 id/来源，Used 随接管递增。
+func TestAwaitPendingAndUsed(t *testing.T) {
+	r := newFakeReader()
+	w := newFakeWaiter()
+	sup := newAwaitSupervisor(r, w)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	sup.Submit(ctx, []*tools.Await{
+		{Kind: tools.AwaitBashExit, ID: "bash-2", Label: "bash-2"},
+		{Kind: tools.AwaitSubagent, ID: "sub-1", Label: "sub-1"},
+	})
+	<-r.started
+	<-w.started
+
+	items := sup.Pending()
+	if len(items) != 2 {
+		t.Fatalf("Pending = %d，期望 2: %+v", len(items), items)
+	}
+	if items[0].ID != "bash-2" || items[1].ID != "sub-1" {
+		t.Fatalf("Pending 应按 id 升序: %+v", items)
+	}
+	if used, max := sup.Used(); used != 2 || max != awaitMaxPerSession {
+		t.Fatalf("Used = %d/%d", used, max)
+	}
+	if n := sup.CancelAll(); n != 2 {
+		t.Fatalf("CancelAll = %d，期望 2", n)
+	}
+}
+
+// 真起一个后台子代理，验证 supervisor + tools.SubagentManager 这段接得上。
+func TestAwaitSupervisorRealSubagent(t *testing.T) {
+	mgr := tools.NewSubagentManager(func(ctx context.Context, role, task string) (string, error) {
+		time.Sleep(30 * time.Millisecond)
+		return "子代理结论-Z", nil
+	})
+	job, err := mgr.Start("worker", "随便干点活")
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+
+	sup := newAwaitSupervisor(nil, mgr)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if got := sup.Submit(ctx, []*tools.Await{
+		{Kind: tools.AwaitSubagent, ID: job.ID, Label: job.ID},
+	}); len(got) != 1 {
+		t.Fatalf("Submit 接管数 = %v", got)
+	}
+	select {
+	case msg := <-sup.Wake():
+		for _, want := range []string{job.ID, `status="exit"`, "子代理结论-Z", "不是用户输入"} {
+			if !strings.Contains(msg, want) {
+				t.Fatalf("缺少 %q:\n%s", want, msg)
+			}
 		}
 	case <-ctx.Done():
 		t.Fatal("等不到唤醒消息")

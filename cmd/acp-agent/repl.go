@@ -393,6 +393,7 @@ const replHelp = `
   /new             开一个新会话（清空上下文）
   /compact         立即压缩上下文
   /context         显示上下文占用
+  /await [cancel]  查看/取消正在等的后台任务（结束后自动唤醒；cancel 只停唤醒，不停任务）
   /model [id]      查看或切换模型
   /tools           列出可用工具
   /cost            本次会话累计用量
@@ -481,6 +482,11 @@ func (a *app) command(ctx context.Context, input string) (bool, error) {
 			fmt.Sprintf("上下文 %d / %d token（%.1f%%），%d 条消息",
 				used, win, pct, len(a.sess.Messages()))))
 		return false, nil
+
+	case "/await":
+		// 后台等待的列表/取消。不改会话与工具状态，所以运行中也能立即用
+		// （见 tui_repl.go 里 busy 分支对它的特殊处理）。
+		return false, a.printAwait(arg)
 
 	case "/model":
 		if arg == "" {
@@ -592,6 +598,71 @@ func (a *app) command(ctx context.Context, input string) (bool, error) {
 	default:
 		return false, fmt.Errorf("未知命令 %s（/help 查看）", cmd)
 	}
+}
+
+// printAwait 实现 /await：列出在等的后台任务，或取消其中的等待。
+//
+// 「取消等待」不等于「终止任务」：前者只是不再叫醒你，命令/子代理还在跑。
+// 这个区分必须写进提示，否则用户会以为进程被杀了。
+func (a *app) printAwait(arg string) error {
+	sup := a.await
+	if sup == nil {
+		a.term.printf("%s\n", a.term.paint(cDim,
+			"/await 只在交互界面里有意义：其它模式（-p / --acp / --mode json|rpc）没有自动唤醒。"))
+		return nil
+	}
+
+	fields := strings.Fields(arg)
+	if len(fields) > 0 && strings.EqualFold(fields[0], "cancel") {
+		target := ""
+		if len(fields) > 1 {
+			target = fields[1]
+		}
+		switch {
+		case target == "":
+			return fmt.Errorf("用法：/await cancel <id> 取消一条，/await cancel all 全部取消")
+		case strings.EqualFold(target, "all"):
+			n := sup.CancelAll()
+			if n == 0 {
+				a.term.printf("%s\n", a.term.paint(cDim, "（没有在等的后台任务）"))
+				return nil
+			}
+			a.term.printf("%s\n", a.term.paint(cDim,
+				fmt.Sprintf("已取消 %d 条等待：不会再唤醒你（任务本身还在跑）", n)))
+		default:
+			if !sup.Cancel(target) {
+				return fmt.Errorf("没有在等 %s（/await 看列表）", target)
+			}
+			a.term.printf("%s\n", a.term.paint(cDim, fmt.Sprintf(
+				"已取消等待 %s：不会再唤醒你。它还在跑，要停用 bash_kill / subagent_kill", target)))
+		}
+		return nil
+	}
+
+	items := sup.Pending()
+	used, max := sup.Used()
+	if len(items) == 0 {
+		a.term.printf("%s\n", a.term.paint(cDim,
+			fmt.Sprintf("（没有在等的后台任务；本会话已用 %d/%d 次等待）", used, max)))
+		return nil
+	}
+	a.term.printf("%s\n", a.term.paint(cDim,
+		fmt.Sprintf("在等 %d 个后台任务（本会话已用 %d/%d 次等待）：", len(items), used, max)))
+	for _, it := range items {
+		a.term.printf("  %-10s %-6s 已等 %s\n", a.term.paint(cBold, it.ID),
+			awaitKindLabel(it.Kind), awaitElapsed(time.Since(it.Since)))
+	}
+	a.term.printf("%s\n", a.term.paint(cDim,
+		"/await cancel <id> 取消一条（任务不会停），/await cancel all 全部取消"))
+	return nil
+}
+
+// awaitKindLabel 是 /await 列表里的来源列。
+func awaitKindLabel(k tools.AwaitKind) string {
+	if k == tools.AwaitSubagent {
+		return "子代理"
+	}
+	return "后台命令"
 }
 
 func (a *app) writeAgentsTemplate(extra string) error {

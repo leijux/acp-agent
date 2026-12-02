@@ -318,7 +318,7 @@ func DefaultRegistry(o Options) (*Registry, *BashManager) {
 		}
 	} else {
 		candidates = append(candidates,
-			NewSubagentOutputTool(subagents),
+			NewSubagentOutputTool(subagents, o.AwaitWakeUp),
 			NewSubagentKillTool(subagents),
 		)
 	}

@@ -528,6 +528,9 @@ type app struct {
 	mem *memory.Store
 	// bash 是进程级的后台命令管理器：awaitSupervisor 用它接着读等待中的会话。
 	bash *tools.BashManager
+	// subagents 是子代理管理器：awaitSupervisor 用它等后台子代理结束。
+	// 没注册子代理工具（--disable-tools delegate 或子代理防递归）时为 nil。
+	subagents *tools.SubagentManager
 	// await 是当前 TUI 的等待管理器（非 TUI 模式恒为 nil）。
 	// tuiTurn 收尾时用它把 RunResult.Awaiting 交出去。
 	await    *awaitSupervisor
@@ -709,6 +712,7 @@ func newApp(ctx context.Context, cfg Config, prov agent.Provider, model agent.Mo
 		webUsable: webUsable,
 		mem:       memStore,
 		bash:      bashMgr,
+		subagents: tools.Subagents(reg),
 		sess:      sess,
 		sessPath:  sessPath,
 		store:     newSessionStore(cfg.Root),
