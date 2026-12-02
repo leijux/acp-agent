@@ -334,3 +334,58 @@ func TestMDMeasureMatchesRender(t *testing.T) {
 		}
 	}
 }
+
+// 双反引号行内代码：“x`y“ 用来包住内容里自带的反引号（CommonMark）。
+//
+// 以前只认单反引号，这种写法会被拆成「一个裸反引号 + 染色的 x + 一个裸反引号」，
+// 模型输出 markdown 片段或 Go raw string 时满屏反引号。
+func TestMDInlineCodeDoubleBacktick(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"用 ``x`y`` 表示\n", "用 x`y 表示\n"},
+		{"`a` 和 `b`\n", "a 和 b\n"},     // 单反引号不受影响
+		{"``a`` ``b``\n", "a b\n"},     // 连续两个双反引号
+		{"落单的 `` 保留\n", "落单的 `` 保留\n"}, // 没配对的原样留着
+		{"`` 首尾空格 ``\n", "首尾空格\n"},     // 首尾各去一个空格
+		{"`` ` ``\n", "`\n"},           // 反引号当内容（双反引号最典型的用法）
+		{"`` ``\n", " \n"},             // 全空格内容按规范不裁剪，就渲染成一个空格
+		{"`x``y`\n", "x``y\n"},         // 内容里长度不同的反引号串不算收尾
+	}
+	for _, c := range cases {
+		if got := renderMD(t, c.in); got != c.want {
+			t.Errorf("render(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+// 有色终端下双反引号同样是「内容染色、分隔符消失」。
+func TestMDInlineCodeDoubleBacktickColor(t *testing.T) {
+	var buf bytes.Buffer
+	term := &terminal{out: &buf, errOut: &buf, color: true}
+	md := newMDRenderer(term)
+	md.Write("``a`b`` 正常\n")
+	md.Flush()
+	want := cYellow + "a`b" + cReset + " 正常\n"
+	if got := buf.String(); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+// 表格单元格里的双反引号：量宽与渲染必须同一套规则，否则整列错位。
+// 用有色终端，表格才会真排版（无色/非 TTY 是原样透传，见 TestMDTableNonTTYPassesThrough）。
+func TestMDTableWithDoubleBacktickCode(t *testing.T) {
+	got := stripANSI(renderMDColor(t, "| 写法 | 含义 |\n|---|---|\n| ``a`b`` | 含反引号 |\n"))
+	if strings.Contains(got, "``") {
+		t.Fatalf("表格里残留反引号分隔符:\n%s", got)
+	}
+	if !strings.Contains(got, "a`b") {
+		t.Fatalf("表格里丢了内容:\n%s", got)
+	}
+	// 列宽按去掉分隔符后的宽度算：两行内容列必须对齐到同一个右边框。
+	lines := strings.Split(strings.TrimRight(got, "\n"), "\n")
+	if len(lines) < 4 {
+		t.Fatalf("表格行数不对:\n%s", got)
+	}
+	if w0, w2 := displayWidth(lines[1]), displayWidth(lines[3]); w0 != w2 {
+		t.Fatalf("列宽不一致（量宽与渲染不同源）：%d vs %d\n%s", w0, w2, got)
+	}
+}

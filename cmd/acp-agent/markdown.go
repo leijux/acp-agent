@@ -187,11 +187,11 @@ func (m *mdRenderer) inline(s string) string {
 	}
 	var b strings.Builder
 	for i := 0; i < len(s); {
-		// 行内代码
+		// 行内代码：分隔符可以是 n 个反引号（``…`` 用来包住含 ` 的内容）
 		if s[i] == '`' {
-			if j := strings.IndexByte(s[i+1:], '`'); j > 0 {
-				b.WriteString(m.t.paint(cYellow, s[i+1:i+1+j]))
-				i += j + 2
+			if inner, next, ok := scanCodeSpan(s, i); ok {
+				b.WriteString(m.t.paint(cYellow, inner))
+				i = next
 				continue
 			}
 		}
@@ -242,14 +242,53 @@ func (m *mdRenderer) inline(s string) string {
 	return b.String()
 }
 
+// scanCodeSpan 从 s[i] 处的一串反引号开始解析一个行内代码 span。
+//
+// 分隔符是「n 个反引号」，必须由**同样长度**的 n 个反引号收尾（CommonMark）：
+// 只认单个反引号的话，像 “x`y“ 这种「内容里自带反引号」的写法会被拆成一堆
+// 裸露的反引号——而模型输出里带反引号的代码片段（markdown 示例、Go 的 raw
+// string）并不罕见。
+//
+// 另按规范去掉内容首尾各一个空格（全空格的内容不动，否则「`  `」会变成空串）。
+// 返回内容（不含分隔符）、下一个未消费的下标、是否匹配；不匹配时 next 原样返回 i。
+func scanCodeSpan(s string, i int) (inner string, next int, ok bool) {
+	n := 0
+	for i+n < len(s) && s[i+n] == '`' {
+		n++
+	}
+	if n == 0 {
+		return "", i, false
+	}
+	for j := i + n; j < len(s); {
+		if s[j] != '`' {
+			j++
+			continue
+		}
+		m := 0
+		for j+m < len(s) && s[j+m] == '`' {
+			m++
+		}
+		if m == n {
+			inner = s[i+n : j]
+			if strings.HasPrefix(inner, " ") && strings.HasSuffix(inner, " ") &&
+				strings.TrimSpace(inner) != "" {
+				inner = inner[1 : len(inner)-1]
+			}
+			return inner, j + m, true
+		}
+		j += m // 长度不等，继续往后找（它可能是内容里的一段反引号）
+	}
+	return "", i, false
+}
+
 // stripInlineMarkers 在无色环境下把行内标记去掉，保留文字（便于重定向到文件后仍可读）。
 func stripInlineMarkers(s string) string {
 	var b strings.Builder
 	for i := 0; i < len(s); {
 		if s[i] == '`' {
-			if j := strings.IndexByte(s[i+1:], '`'); j > 0 {
-				b.WriteString(s[i+1 : i+1+j])
-				i += j + 2
+			if inner, next, ok := scanCodeSpan(s, i); ok {
+				b.WriteString(inner)
+				i = next
 				continue
 			}
 		}
