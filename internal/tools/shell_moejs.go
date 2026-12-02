@@ -9,8 +9,8 @@ package tools
 // 或者调系统 python/node（换台机器可能没有）。有了内建 moejs，
 //
 //	jq_like() { moejs -e '...' ; }
-//	ls -l | moejs -e 'const s = fs.readFile("/dev/stdin")'
-//	git status --short | moejs -e 'fs.readFile("/dev/stdin").split("\n").length'
+//	ls -l | moejs -e 'const s = fs.readFileSync("/dev/stdin")'
+//	git status --short | moejs -e 'fs.readFileSync("/dev/stdin").split("\n").length'
 //
 // 就能在管道里做纯计算，且跨平台（不依赖任何外部程序）。
 //
@@ -48,7 +48,7 @@ const moejsUsage = `用法: moejs [选项] [脚本文件] [参数...]
   --                   之后全部当作脚本参数（写入 argv）
 
 （执行引擎是纯 Go 的 moejs）
-脚本内可用: console.log/info/warn/error、fs.readFile/readFileBytes/readFileBase64/
+脚本内可用: console.log/info/warn/error、fs.readFileSync/readFileBytes/readFileBase64/
 readDir/stat/exists/glob/readStdin（只读，受 Root 约束）、crypto.sha256、argv。
 
 示例:

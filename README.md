@@ -16,7 +16,7 @@
 ### 内置 JavaScript（`js` 工具）
 
 - moejs 执行，零外部依赖：算数、JSON 变换、字符串/正则、日期换算。
-- **只读文件系统**（`fs.readFile/readDir/stat/glob`）+ **同步 `fetch`**：出网受超时、单脚本 16 次请求、累计 8MB 预算约束，JS 堆另有 64MB 上限（超限被中断，不会把进程吃到 OOM）；非 GET/HEAD 只在 `permissions=auto` 下放行（否则等于绕开 bash 那条确认路径）。
+- **只读文件系统**（`fs.readFileSync/readDir/stat/glob`）+ **同步 `fetch`**：出网受超时、单脚本 16 次请求、累计 8MB 预算约束，JS 堆另有 64MB 上限（超限被中断，不会把进程吃到 OOM）；非 GET/HEAD 只在 `permissions=auto` 下放行（否则等于绕开 bash 那条确认路径）。
 - 最后一个表达式的值就是结果；`console.*` 输出会被收集并限流，不会刷爆上下文。
 - 边界也写清楚：逐字符 JS 循环比 Go 慢两个数量级（实测 0.84MB 文本 447ms vs ~1ms），大文本处理交给 `grep`/`read`。
 

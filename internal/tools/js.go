@@ -17,7 +17,7 @@ import (
 // JSTool 在内置 JavaScript 引擎（moejs）里执行脚本。
 //
 // 用途：计算、JSON 变换、正则处理、日期换算这类「不值得起一个进程」的活；
-// 另外提供**只读**的 fs 桥（readFile/readDir/stat/exists/glob），
+// 另外提供**只读**的 fs 桥（readFileSync/readDir/stat/exists/glob），
 // 让「扫一批文件再统计」不用先把内容读进 args；以及同步的 fetch（见 js_http.go）。
 //
 // 沙箱约束：没有 require、没有文件写入、没有 import；只有 JS 标准库 + console
@@ -41,7 +41,7 @@ func (*JSTool) Description() string {
 	return "JavaScript 执行引擎，" +
 		"适合计算、JSON 变换、字符串/正则处理、日期换算。" +
 		"可用 console.log/info/warn/error 输出（会被收集）；脚本最后一个表达式的值作为结果返回。" +
-		"只读文件系统可用：fs.readFile(path)、fs.readDir(path)、fs.stat(path)、fs.exists(path)、" +
+		"只读文件系统可用：fs.readFileSync(path)、fs.readDir(path)、fs.stat(path)、fs.exists(path)、" +
 		"fs.glob(pattern)（pattern 相对 fs.root）；permissions=auto 时可用 fs.writeFile(path, content) 落盘，" +
 		"其余模式写盘请用 write/edit（那条路有确认与 diff 审计）。" +
 		"网络请求用同步的 fetch(url, {method, headers, body|json, timeout, maxBytes})，" +

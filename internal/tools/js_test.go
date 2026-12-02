@@ -186,7 +186,7 @@ func TestJSTool_FSReadFile(t *testing.T) {
 	root := t.TempDir()
 	writeTestFile(t, root, "a.txt", "hello")
 	p := Policy{Root: root}
-	r := runJSWithPolicy(t, p, Args{"script": `fs.readFile("a.txt").toUpperCase()`})
+	r := runJSWithPolicy(t, p, Args{"script": `fs.readFileSync("a.txt").toUpperCase()`})
 	if got := r.Text(); !strings.Contains(got, "HELLO") {
 		t.Fatalf("结果 = %q，期望包含 HELLO", got)
 	}
@@ -222,7 +222,7 @@ func TestJSTool_FSScanAggregate(t *testing.T) {
 const files = fs.glob("*.go");
 let total = 0;
 for (const f of files) {
-  total += (fs.readFile(f).match(/^func /gm) || []).length;
+  total += (fs.readFileSync(f).match(/^func /gm) || []).length;
 }
 ({ files: files.length, funcs: total })`
 	r := runJSWithPolicy(t, p, Args{"script": script})
@@ -255,8 +255,8 @@ func TestJSTool_FSEscapesRejected(t *testing.T) {
 	outside := writeTestFile(t, t.TempDir(), "outside.txt", "secret")
 	absOutside := strings.ReplaceAll(outside, `\`, `\\`) // 塞进 JS 字符串字面量
 	for _, script := range []string{
-		`fs.readFile("../outside.txt")`,
-		`fs.readFile("` + absOutside + `")`,
+		`fs.readFileSync("../outside.txt")`,
+		`fs.readFileSync("` + absOutside + `")`,
 		`fs.glob("../*.go")`,
 		`fs.readDir("..")`,
 		`fs.stat("../outside.txt")`,
@@ -298,7 +298,7 @@ func TestJSTool_FSErrorCatchable(t *testing.T) {
 	root := t.TempDir()
 	p := Policy{Root: root}
 	r := runJSWithPolicy(t, p, Args{
-		"script": `try { fs.readFile("missing.txt"); "no-throw" } catch (e) { "caught:" + e }`,
+		"script": `try { fs.readFileSync("missing.txt"); "no-throw" } catch (e) { "caught:" + e }`,
 	})
 	if got := r.Text(); !strings.Contains(got, "caught:") || strings.Contains(got, "no-throw") {
 		t.Fatalf("异常没有被 catch: %q", got)

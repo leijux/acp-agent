@@ -61,7 +61,7 @@ func installFS(rt *moejs.Runtime, p Policy) error {
 func (fs *jsFS) methods(rt *moejs.Runtime) map[string]any {
 	return map[string]any{
 		"root":           fs.policy.Root,
-		"readFile":       fs.handler(rt, "readFile"),
+		"readFileSync":   fs.handler(rt, "readFileSync"),
 		"readFileBytes":  fs.handler(rt, "readFileBytes"),
 		"readFileBase64": fs.handler(rt, "readFileBase64"),
 		"readDir":        fs.handler(rt, "readDir"),
@@ -80,7 +80,7 @@ func (fs *jsFS) methods(rt *moejs.Runtime) map[string]any {
 func (fs *jsFS) handler(rt *moejs.Runtime, name string) moejs.NativeFunc {
 	return func(_ *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
 		switch name {
-		case "readFile":
+		case "readFileSync":
 			data, err := fs.readRaw(name, jsArg(args, 0))
 			if err != nil {
 				return moejs.Undefined(), err

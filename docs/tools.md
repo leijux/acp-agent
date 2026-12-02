@@ -452,7 +452,7 @@ js(script="({a:1,b:[1,2]}).b.length", )
   就能把进程吃到内核 OOM kill（连 error 都拿不到）；
 - 注入 `console.{log,info,warn,error,debug}`，对象用 `JSON.stringify` 打印，多余参数空格分隔；
 - 返回值打印 `=> <值>`：`undefined` 不打印，对象/数组走 JSON，BigInt/Symbol 走 String；
-- **只读 fs 桥**（`internal/tools/js_fs.go`）：`fs.readFile(path)` / `fs.readFileBytes(path)` /
+- **只读 fs 桥**（`internal/tools/js_fs.go`）：`fs.readFileSync(path)` / `fs.readFileBytes(path)` /
   `fs.readFileBase64(path)` / `fs.readDir(path)` / `fs.stat(path)` / `fs.exists(path)` /
   `fs.glob(pattern)`，另有 `fs.root`。
   - `readFileBytes` 返回 **ArrayBuffer**（`new Uint8Array(b)` 即可按字节处理，含 NUL）；
@@ -464,7 +464,8 @@ js(script="({a:1,b:[1,2]}).b.length", )
   - `fs.glob` 支持 `**`（`filepath.Glob` 不认识，内部走 WalkDir + 正则），
     结果统一用 `/` 分隔、相对 `fs.root`；`pattern` 不能是绝对路径、不能含 `..`；
   - 单次执行有预算：最多 512 个文件 / 16MB，单文件上限取 `Policy.MaxReadBytes`；
-  - **没有写接口**（`writeFile`/`unlink`/`mkdir` 都是 `undefined`）——写盘继续走
+  - **写接口只有 `fs.writeFile`**（`appendFile`/`unlink`/`mkdir` 都是 `undefined`）：`ask` 下调用即抛错、
+    不落盘，`permissions=auto`（`Policy.AllowScriptWrite`）才真写；不改这一点——写盘继续走
     `write`/`edit`，那两条路有权限门禁和 diff；
 - **同步 `fetch`**（`internal/tools/js_http.go`）：`fetch(url[, options])` →
   `{status, ok, url, contentType, headers, size, truncated, text, json}`。
@@ -514,7 +515,7 @@ moejs -t 200ms -e 'while(true){}' || echo TIMEOUT # 超时打断
 | `--` | 之后全部当作脚本参数 |
 | `-h, --help` | 用法 |
 
-脚本内可用能力基本与 `js` 工具**一致**：`console.*`、只读 `fs.*`（`readFile` /
+脚本内可用能力基本与 `js` 工具**一致**：`console.*`、只读 `fs.*`（`readFileSync` /
 `readFileBytes` / `readFileBase64` / `readDir` / `stat` / `exists` / `glob`）、
 `crypto.sha256`，另有 `argv`。差异：
 

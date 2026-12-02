@@ -49,7 +49,7 @@ func TestBuiltinMoejsQuiet(t *testing.T) {
 }
 
 func TestBuiltinMoejsStdin(t *testing.T) {
-	out := runMoejsBuiltin(t, `printf 'fs.readFile("/dev/stdin")' | moejs`)
+	out := runMoejsBuiltin(t, `printf 'fs.readFileSync("/dev/stdin")' | moejs`)
 	// /dev/stdin 在 Windows 上不存在，这里只要求不崩；真正的 stdin 管道
 	// 由下面这个用例覆盖（无参数 + 重定向）。
 	_ = out
@@ -103,7 +103,7 @@ func TestBuiltinMoejsFSScopedToRoot(t *testing.T) {
 	mustWrite(t, bt.Policy.Root+"/data.txt", "hello", 0o644)
 
 	res, err := bt.Execute(ctx_(), Args{
-		"command": `moejs -e 'fs.readFile("data.txt").toUpperCase()'`,
+		"command": `moejs -e 'fs.readFileSync("data.txt").toUpperCase()'`,
 		"env":     env,
 	})
 	if err != nil {
@@ -115,7 +115,7 @@ func TestBuiltinMoejsFSScopedToRoot(t *testing.T) {
 
 	// 越界必须拒绝（非零退出 + 报错）
 	res, err = bt.Execute(ctx_(), Args{
-		"command": `moejs -e 'fs.readFile("../outside.txt")' || echo DENIED`,
+		"command": `moejs -e 'fs.readFileSync("../outside.txt")' || echo DENIED`,
 		"env":     env,
 	})
 	if err != nil {
