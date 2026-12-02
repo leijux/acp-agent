@@ -915,3 +915,75 @@ func TestRunResultAwaitingEmptyByDefault(t *testing.T) {
 		t.Fatalf("Awaiting = %v，期望 nil", res.Awaiting)
 	}
 }
+
+// delayDoneTool 模拟「先 wait=exit 转后台，随后自己又查到结束」的第二跳：
+// 返回一个 done 的结果（Details.sessionId + done），用来验证等待项被撤销。
+type delayDoneTool struct{ id string }
+
+func (*delayDoneTool) Name() string               { return "bash_output_done" }
+func (*delayDoneTool) Description() string        { return "读后台输出（已结束）" }
+func (*delayDoneTool) ConcurrencySafe() bool      { return true }
+func (*delayDoneTool) Parameters() map[string]any { return tools.Schema(map[string]any{}) }
+func (d *delayDoneTool) Execute(context.Context, tools.Args) (tools.Result, error) {
+	return tools.Result{
+		Content: []tools.Block{{Kind: tools.KindText, Text: "done"}},
+		Details: map[string]any{"sessionId": d.id, "done": true, "cursor": 99},
+	}, nil
+}
+
+// 同一轮里先上抛等待、后来自己查到 done：等待项要撤掉。
+// 不撤的话会再唤醒一次 —— 模型把同一份输出重复汇报，白跑一次请求。
+func TestAwaitingDroppedWhenRunSeesDone(t *testing.T) {
+	p := NewScriptedProvider(
+		toolReply(ToolCallBlock{ID: "c1", Name: "bash_output", Arguments: map[string]any{"sessionId": "bash-1"}}),
+		toolReply(ToolCallBlock{ID: "c2", Name: "bash_output_done", Arguments: map[string]any{}}),
+		reply("好"),
+	)
+	reg := tools.NewRegistry()
+	reg.MustRegister(&fakeAwaitTool{})
+	reg.MustRegister(&delayDoneTool{id: "bash-1"})
+	a := newTestAgent(t, p, func(o *Options) {
+		o.Registry = reg
+		o.Executor = tools.NewExecutor(reg, 4)
+	})
+
+	res, err := a.Run(context.Background(), "跑一下再自己查")
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(res.Awaiting) != 0 {
+		t.Fatalf("同轮内已查到 done，不该再挂等待项: %+v", res.Awaiting)
+	}
+}
+
+// 只上抛、没自己查：等待项要留着（这是正常路径，别被上面的撤销逻辑误伤）。
+func TestAwaitingKeptWhenStillRunning(t *testing.T) {
+	p := NewScriptedProvider(
+		toolReply(ToolCallBlock{ID: "c1", Name: "bash_output", Arguments: map[string]any{"sessionId": "bash-1"}}),
+		reply("好"),
+	)
+	reg := tools.NewRegistry()
+	reg.MustRegister(&fakeAwaitTool{})
+	a := newTestAgent(t, p, func(o *Options) {
+		o.Registry = reg
+		o.Executor = tools.NewExecutor(reg, 4)
+	})
+	res, err := a.Run(context.Background(), "跑一下")
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(res.Awaiting) != 1 || res.Awaiting[0].ID != "bash-1" {
+		t.Fatalf("等待项应保留: %+v", res.Awaiting)
+	}
+}
+
+// 同一 sessionId 上抛两次（parallel 场景）只登记一份，一次命令结束只该醒一次。
+func TestAwaitingDedupedByID(t *testing.T) {
+	a := newTestAgent(t, NewScriptedProvider(reply("hi")))
+	aw := &tools.Await{Kind: tools.AwaitBashExit, ID: "bash-9"}
+	a.noteAwait(tools.Result{Await: aw})
+	a.noteAwait(tools.Result{Await: aw})
+	if got := a.takeAwaiting(); len(got) != 1 {
+		t.Fatalf("去重后应只剩 1 条，得到 %d", len(got))
+	}
+}

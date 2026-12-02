@@ -882,12 +882,8 @@ func (a *Agent) runTools(ctx context.Context, calls []ToolCallBlock) []*ToolResu
 			msg.Content = append([]Block{TextBlock{Text: "工具执行失败: " + r.Err.Error()}}, msg.Content...)
 		}
 		out[i] = msg
-		// 工具把「等外部事件」转交上来：记下，收尾时给宿主。
-		if aw := r.Result.Await; aw != nil {
-			a.awaitMu.Lock()
-			a.awaiting = append(a.awaiting, aw)
-			a.awaitMu.Unlock()
-		}
+		// 等待项记账（上抛则登记、拿到 done 则撤销、同 id 去重）。
+		a.noteAwait(r.Result)
 		a.emit.Emit(ToolExecutionEndEvent{
 			Call: ToolCallBlock{
 				ID:        tcalls[i].ID,
@@ -900,6 +896,48 @@ func (a *Agent) runTools(ctx context.Context, calls []ToolCallBlock) []*ToolResu
 		})
 	}
 	return out
+}
+
+// noteAwait 按 sessionId 维护本 run 的等待项：上抛则登记，拿到 done 则撤销。
+//
+// 两种要处理的情形：
+//   - 同一会话被 parallel 里两个 bash_output 各上抛一次 → 只登记一份；
+//   - 同一轮里先 wait=exit 转了后台、后来又自己 bash_output(wait="none") 查到
+//     了 done → 把等待项撤掉。不撤的话会再唤醒一次，让模型把同一份输出重复
+//     汇报一遍，白跑一次模型请求。
+func (a *Agent) noteAwait(res tools.Result) {
+	id, done := resultSessionID(res)
+	a.awaitMu.Lock()
+	defer a.awaitMu.Unlock()
+	if done {
+		kept := make([]*tools.Await, 0, len(a.awaiting))
+		for _, aw := range a.awaiting {
+			if aw.ID != id {
+				kept = append(kept, aw)
+			}
+		}
+		a.awaiting = kept
+	}
+	if aw := res.Await; aw != nil {
+		for _, have := range a.awaiting {
+			if have.ID == aw.ID {
+				return
+			}
+		}
+		a.awaiting = append(a.awaiting, aw)
+	}
+}
+
+// resultSessionID 从工具结果的 Details 里取 (sessionId, 是否已结束)。
+// bash / bash_output 都按这个形状上报（见 tools/bash.go）。
+func resultSessionID(res tools.Result) (string, bool) {
+	d, ok := res.Details.(map[string]any)
+	if !ok {
+		return "", false
+	}
+	id, _ := d["sessionId"].(string)
+	done, _ := d["done"].(bool)
+	return id, id != "" && done
 }
 
 // takeAwaiting 取走本 run 收集的等待项（tools.Result.Await）。

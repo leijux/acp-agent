@@ -176,7 +176,8 @@ func decideSubmit(input string, busy bool) submitAction {
 
 func (a *app) tuiSubmitLoop(ctx context.Context, ui *tui.UI, ctl *turnCtl, sup *awaitSupervisor) {
 	turnDone := make(chan struct{}, 1)
-	var pending []string // 运行中收到的斜杠命令：命令不能插话，攒到轮次结束
+	var pending []string     // 运行中收到的斜杠命令：命令不能插话，攒到轮次结束
+	var pendingWake []string // 运行中到达的唤醒消息：攒着，等这轮结束再开
 	busy := false
 
 	// handle 处理一条输入，返回是否退出。
@@ -230,13 +231,19 @@ func (a *app) tuiSubmitLoop(ctx context.Context, ui *tui.UI, ctl *turnCtl, sup *
 				busy = false
 			default:
 			}
-			a.setKind(kindSystem)
-			a.term.printf("%s\n", a.term.paint(cDim, "⚡ 后台命令结束，自动继续"))
 			if busy {
-				// 用户正在跑另一轮：排到它后面，不抢同一个 session。
-				a.agent.FollowUp(notif)
+				// 用户正在跑另一轮：**攒在这里**，不要用 agent.FollowUp。
+				// follow-up 只在一轮**内部**被取走；唤醒往往就落在
+				// 「run 刚刚返回、turnDone 还没发出」的那几微秒里，
+				// 交给 agent 就等于把它寄给一个已经结束的 run，消息永远
+				// 不会被人处理（这条队列就是为此存在的）。
+				pendingWake = append(pendingWake, notif)
+				a.setKind(kindSystem)
+				a.term.printf("%s\n", a.term.paint(cDim, "⚡ 后台命令结束，排到当前任务之后"))
 				continue
 			}
+			a.setKind(kindSystem)
+			a.term.printf("%s\n", a.term.paint(cDim, "⚡ 后台命令结束，自动继续"))
 			startTurn(notif, true)
 		case <-turnDone:
 			busy = false
@@ -247,6 +254,15 @@ func (a *app) tuiSubmitLoop(ctx context.Context, ui *tui.UI, ctl *turnCtl, sup *
 					ui.Quit()
 					return
 				}
+			}
+			// 这一轮结束后才轮得到唤醒消息：把攒着的（可能多条）并成一条
+			// 消息开一轮，而不是每条开一轮。
+			if !busy && len(pendingWake) > 0 {
+				notif := strings.Join(pendingWake, "\n\n")
+				pendingWake = nil
+				a.setKind(kindSystem)
+				a.term.printf("%s\n", a.term.paint(cDim, "⚡ 后台命令结束，自动继续"))
+				startTurn(notif, true)
 			}
 		case input, ok := <-ui.Submit():
 			if !ok {
