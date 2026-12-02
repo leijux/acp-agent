@@ -81,6 +81,33 @@ type Block struct {
 	End      int         `json:"endLine,omitempty"`   // read: 结束行
 }
 
+// AwaitKind 是「等什么」的类型。目前只有 bash 会话结束一种。
+type AwaitKind string
+
+const (
+	// AwaitBashExit 表示等某个后台 bash 会话退出。
+	AwaitBashExit AwaitKind = "bash_exit"
+)
+
+// Await 是工具上抛给宿主的「我要等一个外部事件」。
+//
+// 为什么不在工具里阻塞：阻塞会占着 executor 的槽位和整个 turn，用户与模型都
+// 拿不回控制权（见 bash_output 的 wait 参数）。返回 Await 则是工具立刻交出
+// 控制权，由宿主在后台等、完成后再唤醒（注入一条 <task_notification> 消息）。
+//
+// 能力由宿主声明（tools.Options.AwaitWakeUp）：没有激活器的宿主（ACP、
+// --mode json/rpc、一次性 -p）拿到的结果和以前一样是阻塞的。
+type Await struct {
+	Kind  AwaitKind
+	ID    string // bash sessionId 等外部资源 id
+	Label string // 人读的短标签（"bash-3"），用于给模型的提示
+	// Cursor 是接下来从哪里继续读：工具已经把当前快照交给模型了，
+	// 唤醒时只该带来那之后的新内容。
+	Cursor int
+	// Filter 是调用方指定的行过滤器，唤醒时沿用（否则前后输出口径不一致）。
+	Filter string
+}
+
 // Result 是工具执行结果。
 type Result struct {
 	Content []Block `json:"content"`
@@ -90,6 +117,9 @@ type Result struct {
 	IsError bool `json:"isError,omitempty"`
 	// Truncated 表示输出被截断。
 	Truncated bool `json:"truncated,omitempty"`
+	// Await 非空表示「这个结果不完整，工具转后台了，完成后叫醒我」。
+	// 由 agent 收集成 RunResult.Awaiting，再由宿主的 supervisor 接管。
+	Await *Await `json:"await,omitempty"`
 }
 
 // TextResult 构造单块文本结果。

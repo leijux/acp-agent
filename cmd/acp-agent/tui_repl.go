@@ -119,7 +119,12 @@ func (a *app) tuiRepl(ctx context.Context, cont bool) error {
 
 	subCtx, stopSub := context.WithCancel(ctx)
 	defer stopSub()
-	go a.tuiSubmitLoop(subCtx, ui, ctl)
+	// 后台等待：只在本界面里有意义（它能在结束后自己开一轮）。
+	// 必须用 subCtx 而不是某一轮的 turnCtx —— turn 结束就 cancel 了。
+	sup := newAwaitSupervisor(a.bash)
+	a.await = sup
+	defer func() { a.await = nil }()
+	go a.tuiSubmitLoop(subCtx, ui, ctl, sup)
 
 	err := ui.Run(ctx)
 
@@ -169,7 +174,7 @@ func decideSubmit(input string, busy bool) submitAction {
 	return submitTurn
 }
 
-func (a *app) tuiSubmitLoop(ctx context.Context, ui *tui.UI, ctl *turnCtl) {
+func (a *app) tuiSubmitLoop(ctx context.Context, ui *tui.UI, ctl *turnCtl, sup *awaitSupervisor) {
 	turnDone := make(chan struct{}, 1)
 	var pending []string // 运行中收到的斜杠命令：命令不能插话，攒到轮次结束
 	busy := false
@@ -200,10 +205,39 @@ func (a *app) tuiSubmitLoop(ctx context.Context, ui *tui.UI, ctl *turnCtl) {
 		return false
 	}
 
+	// startTurn 起一轮：notif 为 true 时输入是宿主生成的通知，
+	// 不能过 @提及展开（里面的命令输出可能包含 @，展开就变形了）。
+	startTurn := func(in string, notif bool) {
+		busy = true
+		go func() {
+			defer func() { turnDone <- struct{}{} }()
+			if notif {
+				a.tuiTurnMsg(ctx, ui, ctl, in)
+			} else {
+				a.tuiTurn(ctx, ui, ctl, in)
+			}
+		}()
+	}
+
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case notif := <-sup.Wake():
+			// 先把「turn 刚结束」的通知排掉（与下面的输入分支同理）。
+			select {
+			case <-turnDone:
+				busy = false
+			default:
+			}
+			a.setKind(kindSystem)
+			a.term.printf("%s\n", a.term.paint(cDim, "⚡ 后台命令结束，自动继续"))
+			if busy {
+				// 用户正在跑另一轮：排到它后面，不抢同一个 session。
+				a.agent.FollowUp(notif)
+				continue
+			}
+			startTurn(notif, true)
 		case <-turnDone:
 			busy = false
 			q := pending
@@ -245,11 +279,15 @@ func (a *app) tuiSubmitLoop(ctx context.Context, ui *tui.UI, ctl *turnCtl) {
 	}
 }
 
-// tuiTurn 跑一轮对话。阻塞在提交 goroutine 上，界面另用一条 goroutine 刷新。
+// tuiTurn 跑一轮用户发起的对话。阻塞在提交 goroutine 上，界面另用一条 goroutine 刷新。
 func (a *app) tuiTurn(ctx context.Context, ui *tui.UI, ctl *turnCtl, input string) {
-	start := time.Now()
 	// @文件 / @文件夹 在进 agent 之前展开；界面上仍显示用户敲的原文。
-	input = a.expandMentions(input)
+	a.tuiTurnMsg(ctx, ui, ctl, a.expandMentions(input))
+}
+
+// tuiTurnMsg 跑一轮对话，input 已经是最终文本（用户输入或宿主通知）。
+func (a *app) tuiTurnMsg(ctx context.Context, ui *tui.UI, ctl *turnCtl, input string) {
+	start := time.Now()
 	turnCtx, cancel := context.WithCancel(ctx)
 	ctl.set(cancel)
 	ui.Running(true, "")
@@ -290,6 +328,18 @@ func (a *app) tuiTurn(ctx context.Context, ui *tui.UI, ctl *turnCtl, input strin
 	a.term.printf("\n")
 	a.saveSession()
 	ui.Running(false, "")
+
+	// 工具把「等后台任务」上抛了：交给 supervisor 在后台等，
+	// 结束后由提交循环起下一轮。这里只管先告诉用户一声。
+	if res != nil && len(res.Awaiting) > 0 && a.await != nil {
+		labels := a.await.Submit(ctx, res.Awaiting)
+		if len(labels) > 0 {
+			a.setKind(kindSystem)
+			a.term.printf("%s\n", a.term.paint(cDim, fmt.Sprintf(
+				"⏳ 等待 %s 结束（结束后自动继续，期间可以直接输入）",
+				strings.Join(labels, "、"))))
+		}
+	}
 	ui.SetHeader(a.headerLine())
 }
 

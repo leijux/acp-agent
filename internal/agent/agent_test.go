@@ -853,3 +853,65 @@ func TestRegistryUnregisterRemovesTool(t *testing.T) {
 		t.Fatal("Unregister 之后工具应消失")
 	}
 }
+
+// ---------- 8. 工具上抛的等待项 ----------
+
+// fakeAwaitTool 模拟「工具转后台、把等什么上抛」的形状（bash_output 在
+// AwaitWakeUp 宿主下就是这样）。它自己不等，等的是宿主。
+type fakeAwaitTool struct{}
+
+func (*fakeAwaitTool) Name() string        { return "bash_output" }
+func (*fakeAwaitTool) Description() string { return "读后台输出" }
+func (*fakeAwaitTool) Parameters() map[string]any {
+	return tools.Schema(map[string]any{"sessionId": tools.Prop("string", "id")}, "sessionId")
+}
+func (*fakeAwaitTool) ConcurrencySafe() bool { return true }
+func (*fakeAwaitTool) Execute(context.Context, tools.Args) (tools.Result, error) {
+	return tools.Result{
+		Content: []tools.Block{{Kind: tools.KindText, Text: "bash-1 [running] 已转入后台等待"}},
+		Await:   &tools.Await{Kind: tools.AwaitBashExit, ID: "bash-1", Label: "bash-1", Cursor: 42},
+	}, nil
+}
+
+// RunResult.Awaiting 必须把工具的等待项带出来：宿主全靠它决定要不要接管。
+// 同时 tool_result 仍然要成对落进历史（不能因为是等待就吞掉）。
+func TestRunResultCarriesAwaiting(t *testing.T) {
+	p := NewScriptedProvider(
+		toolReply(ToolCallBlock{ID: "c1", Name: "bash_output", Arguments: map[string]any{"sessionId": "bash-1"}}),
+		reply("等它跑完"),
+	)
+	reg := tools.NewRegistry()
+	reg.MustRegister(&fakeAwaitTool{})
+	a := newTestAgent(t, p, func(o *Options) {
+		o.Registry = reg
+		o.Executor = tools.NewExecutor(reg, 4)
+	})
+
+	res, err := a.Run(context.Background(), "跑一下")
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(res.Awaiting) != 1 {
+		t.Fatalf("Awaiting = %d，期望 1", len(res.Awaiting))
+	}
+	aw := res.Awaiting[0]
+	if aw.ID != "bash-1" || aw.Cursor != 42 || aw.Kind != tools.AwaitBashExit {
+		t.Fatalf("等待项字段不对: %+v", aw)
+	}
+	// 取走即清空：下一次 run 不能拿到上一次的等待项。
+	if again := a.takeAwaiting(); again != nil {
+		t.Fatalf("takeAwaiting 应清空，仍拿到 %v", again)
+	}
+}
+
+// 没有等待项时必须是 nil（否则宿主会平白多开一轮）。
+func TestRunResultAwaitingEmptyByDefault(t *testing.T) {
+	a := newTestAgent(t, NewScriptedProvider(reply("hi")))
+	res, err := a.Run(context.Background(), "hi")
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if res.Awaiting != nil {
+		t.Fatalf("Awaiting = %v，期望 nil", res.Awaiting)
+	}
+}

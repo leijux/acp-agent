@@ -546,7 +546,7 @@ func TestJSONModeEndToEnd(t *testing.T) {
 	model := provider.ResolveModel(cfg.Provider, cfg.Model)
 	term := &terminal{out: &human, errOut: &human}
 	a, err := newApp(context.Background(), cfg, prov, model,
-		bufio.NewReader(strings.NewReader("")), term, false, false)
+		bufio.NewReader(strings.NewReader("")), term, false, false, false)
 	if err != nil {
 		t.Fatalf("newApp: %v", err)
 	}

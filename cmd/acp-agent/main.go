@@ -429,7 +429,7 @@ func run() error {
 	// 分词器必须在 kernel 首次初始化前装上（进程级共享，选项只生效一次）。
 	installSegmenter(cfg)
 
-	app, err := newApp(ctx, cfg, prov, model, in, termOut, f.cont, interactive)
+	app, err := newApp(ctx, cfg, prov, model, in, termOut, f.cont, interactive, tuiMode(f, cfg, interactive))
 	if err != nil {
 		return err
 	}
@@ -525,7 +525,12 @@ type app struct {
 	fetch     tools.FetchProvider
 	webUsable bool
 	// mem 是进程级持久记忆库（为 nil 表示本进程未启用记忆）。
-	mem      *memory.Store
+	mem *memory.Store
+	// bash 是进程级的后台命令管理器：awaitSupervisor 用它接着读等待中的会话。
+	bash *tools.BashManager
+	// await 是当前 TUI 的等待管理器（非 TUI 模式恒为 nil）。
+	// tuiTurn 收尾时用它把 RunResult.Awaiting 交出去。
+	await    *awaitSupervisor
 	sess     *agent.Session
 	sessPath string
 	store    sessionStore
@@ -550,7 +555,19 @@ type app struct {
 	jsonSink *piEventSink
 }
 
-func newApp(ctx context.Context, cfg Config, prov agent.Provider, model agent.Model, in *bufio.Reader, term *terminal, cont bool, interactive bool) (*app, error) {
+// tuiMode 判断本次运行会不会走 Bubble Tea 界面。
+//
+// 只有它能在「等后台任务」结束后自己开一轮（tools.Options.AwaitWakeUp）。
+// ACP 协议没有 server-initiated turn，--mode json/rpc 是调用方驱动，一次性 -p
+// 跑完就该退出 —— 这三个都不能开，否则后台结果无处可去。
+func tuiMode(f *flags, cfg Config, interactive bool) bool {
+	if f.acpMode || f.print != "" || cfg.JSONMode || cfg.RPCMode {
+		return false
+	}
+	return interactive && xterm.IsTerminal(int(os.Stdout.Fd()))
+}
+
+func newApp(ctx context.Context, cfg Config, prov agent.Provider, model agent.Model, in *bufio.Reader, term *terminal, cont bool, interactive bool, tuiMode bool) (*app, error) {
 	mode, err := parsePermMode(cfg.Permissions)
 	if err != nil {
 		return nil, err
@@ -609,6 +626,9 @@ func newApp(ctx context.Context, cfg Config, prov agent.Provider, model agent.Mo
 		Fetch:        fetchProvider,
 		Skills:       skillSet.Skills,
 		Memory:       memStore,
+		// 只有 TUI 能「自己开一轮」，所以只有它开启等待/唤醒：
+		// ACP、--mode json|rpc、一次性 -p 都没有唤醒手段，开了就是丢结果。
+		AwaitWakeUp: tuiMode,
 	})
 	if memStore != nil {
 		// 库句柄挂在 app 级 registry 上：进程退出时关一次。
@@ -618,7 +638,7 @@ func newApp(ctx context.Context, cfg Config, prov agent.Provider, model agent.Mo
 	}
 	// 进程退出时的回收不动手做：后台 bash 与后台子代理都登记在
 	// Registry.AddCleanup 上，会话关闭（ACP）或进程结束时统一跑。
-	_ = bashMgr
+	// bashMgr 留给 awaitSupervisor：等待中的会话要在后台接着读。
 
 	// MCP 工具在 wrapRegistry **之前**注册，这样远程工具和内置工具一样
 	// 受同一套权限门禁约束（远程工具默认 mutating，必须确认）。
@@ -688,6 +708,7 @@ func newApp(ctx context.Context, cfg Config, prov agent.Provider, model agent.Mo
 		fetch:     fetchProvider,
 		webUsable: webUsable,
 		mem:       memStore,
+		bash:      bashMgr,
 		sess:      sess,
 		sessPath:  sessPath,
 		store:     newSessionStore(cfg.Root),

@@ -773,12 +773,30 @@ func (m *BashManager) List() []map[string]any {
 // ---------------------------------------------------------------------------
 
 // BashOutputTool 读取后台输出。
-type BashOutputTool struct{ Manager *BashManager }
+type BashOutputTool struct {
+	Manager *BashManager
+	// AwaitWakeUp 为真时，wait=output/exit 不再阻塞在工具里：返回当前快照 +
+	// Result.Await，由宿主在后台等、完成后再叫醒 agent。
+	//
+	// 只有能「自己开一轮」的宿主才该打开它（当前只有 TUI）；ACP、
+	// --mode json/rpc、一次性 -p 都拿不到唤醒手段，打开就是丢结果。
+	AwaitWakeUp bool
+}
 
-func NewBashOutputTool(m *BashManager) *BashOutputTool { return &BashOutputTool{Manager: m} }
+func NewBashOutputTool(m *BashManager, awaitWakeUp bool) *BashOutputTool {
+	return &BashOutputTool{Manager: m, AwaitWakeUp: awaitWakeUp}
+}
 
 func (*BashOutputTool) Name() string { return "bash_output" }
-func (*BashOutputTool) Description() string {
+func (t *BashOutputTool) Description() string {
+	if t.AwaitWakeUp {
+		// 有唤醒能力的宿主：wait 不再阻塞，而是把这一轮交还给用户，
+		// 命令结束时自动叫醒你。描述必须跟着变 —— 否则模型在两种宿主下
+		// 读到同一句话、却得到两种行为。
+		return "读取后台命令的输出。默认立即返回当前快照； cursor 只取上次之后的新输出。" +
+			"wait=exit/output 不会阻塞：工具立刻返回当前快照并转入后台等待，" +
+			"命令结束/有新输出时会自动叫醒你（无需反复轮询）。"
+	}
 	return "读取后台命令的输出。默认立即返回当前快照；wait=output/exit 会阻塞到" +
 		"有新输出/命令结束（比反复轮询或前台 sleep 省 token）。" +
 		"配合 cursor 只取上次之后的新输出。"
@@ -816,6 +834,18 @@ func (t *BashOutputTool) Execute(ctx context.Context, a Args) (Result, error) {
 	}
 	if timeoutMs > maxWaitTimeoutMs {
 		timeoutMs = maxWaitTimeoutMs
+	}
+
+	// 有唤醒能力且要等：先拿一次快照，然后转后台。
+	// 已经结束的会话不必转 —— 直接走下面的正常格式化，模型一次就能拿到结果。
+	if t.AwaitWakeUp && until != WaitNone {
+		snap, serr := t.Manager.Read(ctx, id, int(a.Int("cursor", 0)), a.Str("filter", ""), WaitNone, 0)
+		if serr != nil {
+			return ErrorResult("%v", serr), nil
+		}
+		if !snap.Done {
+			return t.awaitResult(id, a.Str("filter", ""), snap), nil
+		}
 	}
 
 	res, err := t.Manager.Read(ctx, id, int(a.Int("cursor", 0)), a.Str("filter", ""),
@@ -867,6 +897,35 @@ func (t *BashOutputTool) Execute(ctx context.Context, a Args) (Result, error) {
 			"cursor": res.Next, "timedOut": res.TimedOut, "canceled": res.Canceled,
 		},
 	}, nil
+}
+
+// awaitResult 把「转后台等待」包成一个结果：先给出当前快照，再挂上 Await。
+//
+// 文本上必须说清楚三件事，否则模型会反复调 bash_output：正在跑、已转后台、
+// 结束时会自动叫醒（所以不必等）。
+func (t *BashOutputTool) awaitResult(id, filter string, snap ReadResult) Result {
+	raw := strings.TrimRight(snap.Text, "\n")
+	text, truncated := Truncate(raw, 0, 0)
+	if text == "" {
+		text = "(暂无输出)"
+	}
+	note := fmt.Sprintf("\n\n[%s [running] 已转入后台等待：命令结束或出错时会自动叫醒你，"+
+		"不需要再调 bash_output；想主动查/终止可以用 bash_output(wait=\"none\") 或 bash_kill] [cursor %d]",
+		id, snap.Next)
+	return Result{
+		Content:   []Block{{Kind: KindText, Text: text + note}},
+		Truncated: truncated,
+		Details: map[string]any{
+			"sessionId": id, "done": false, "cursor": snap.Next, "awaiting": true,
+		},
+		Await: &Await{
+			Kind:   AwaitBashExit,
+			ID:     id,
+			Label:  id,
+			Cursor: snap.Next,
+			Filter: filter,
+		},
+	}
 }
 
 // maxWaitTimeoutMs 是 bash_output 等待的上限：无限等会让 turn 永远不结束，

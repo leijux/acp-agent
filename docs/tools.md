@@ -128,6 +128,36 @@ name / description / location，**正文按需加载** —— 几十个技能常
 - 前台超时被接管的会话走 `sharedOutput`，它的写入也接了 signal，两种来源行为一致。
 - 结果状态行保持旧格式 `[running]` / `[done(exit N)]`，只在等待超时/取消时加后缀。
 
+### 等后台任务时交出这一轮（`AwaitWakeUp`，当前只给 TUI）
+
+上面那套等待是在**工具内部**阻塞的：整个 turn 被一个 `bash_output` 占着，用户拿不回
+控制权，ACP 客户端也一直显示「思考中」。能自己开一轮的宿主（当前只有 TUI）可以
+把等待**上抛**，代价是等结束时多一次模型请求：
+
+| 环节 | 发生什么 |
+|---|---|
+| 工具 | `wait=exit/output` 且宿主声明了能力 → 不阻塞，返回当前快照 + `Result.Await{ID, Cursor, Filter}`，文本写「已转入后台等待」 |
+| agent | `runTools` 把 `Result.Await` 收进 `RunResult.Awaiting`，本轮正常结束（tool_call / tool_result 仍然成对落进历史，**不改写已发出的消息**） |
+| 宿主 | `cmd/acp-agent/await.go` 的 supervisor 在后台 `Read(..., WaitExit, 10min)`，结束后注入一条**新的 user 消息** `<task_notification id="bash-3" status="exit" exitCode=0>` 并开下一轮 |
+
+规则与边界：
+
+- **能力由宿主声明**（`tools.Options.AwaitWakeUp`）。ACP 没有 server-initiated turn，
+  `--mode json/rpc` 由调用方驱动，一次性 `-p` 跑完就退出 —— 这三个不开，`wait` 保持
+  现行的阻塞语义，行为零变化。工具描述也会跟着变（否则模型在两种宿主下读到同一句话、
+  却得到两种行为）。
+- **单次等待 10 分钟**（`awaitTimeout`）：到点也唤醒，告诉模型「还在跑 + 当前输出 +
+  怎么继续/终止」，不让一条卡死的命令把会话永远挂在等待态。
+- **一次会话最多 20 次等待**（`awaitMaxPerSession`），每醒一次都是一次完整模型请求；
+  用完直接回一条 `status="budget_exhausted"`，而不是静默丢掉。
+- **同一会话只挂一个 watcher**：`parallel` 里两个 `bash_output` 指向同一个 `sessionId`
+  只唤醒一次，不重复开轮。
+- **等待期间用户可以照常输入**：新输入先跑；通知若在轮次中途到达，走 `FollowUp`
+  排到本轮之后，不抢同一个 session。
+- **唤醒消息是普通 user 消息**，带 `<task_notification>` 标签并写明「宿主自动通知，
+  不是用户输入」——否则模型容易把它当成新指令，甚至把命令重跑一遍。
+- 已经结束的会话不转后台：那一次就直接把全文和 `[done(exit N)]` 交出去。
+
 ### grep 的扫描策略（`internal/tools/grep.go`）
 
 模型最常调的工具之一，所以它是唯一做了并发与预筛的搜索工具。四条约束，改之前先读：

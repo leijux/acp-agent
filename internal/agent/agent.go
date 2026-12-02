@@ -124,6 +124,13 @@ type RunResult struct {
 	// Abandoned 是 abort 时从队列退回的排队消息。
 	Abandoned []Message
 	Err       error
+	// Awaiting 是本 run 里工具转交的「等外部事件」：非空表示这次 run
+	// 是**因为等后台任务而结束**的，不是真的做完了。
+	//
+	// 只有声明了唤醒能力的宿主（当前只有 TUI）会拿到它；其余宿主下的工具
+	// 仍然自己阻塞，这里永远是空。宿主拿到后负责等完再注入一条新消息、
+	// 开下一轮（见 cmd/acp-agent 的 awaitSupervisor）。
+	Awaiting []*tools.Await
 }
 
 // LastAssistant 返回本次 run 中最后一条 assistant 消息。
@@ -174,6 +181,11 @@ type Agent struct {
 	// buildRequest 读多次（每个 tool loop 轮次）。
 	recallMu   sync.Mutex
 	recallText string
+
+	// awaitMu 保护本 run 里工具上抛的等待项（tools.Result.Await）。
+	// runTools 写，RunMessages 收尾时读成 RunResult.Awaiting。
+	awaitMu  sync.Mutex
+	awaiting []*tools.Await
 
 	// 累计统计（跨多次 Run）。由 totalMu 保护：Run 结束后写入，
 	// UI 可能在任意 goroutine 读。
@@ -450,6 +462,10 @@ func (a *Agent) RunMessages(ctx context.Context, input Message) (*RunResult, err
 	// 1.5) 自动召回：本次 run 只查一次库，后续每个 tool loop 轮次复用。
 	defer a.clearAutoRecall()
 	a.prepareAutoRecall(runCtx, input)
+	// 等待项按 run 隔离：上一次 run 漏收的不该带到这一次。
+	a.awaitMu.Lock()
+	a.awaiting = nil
+	a.awaitMu.Unlock()
 	a.emit.Emit(AgentStartEvent{Prompt: res.Messages})
 
 	assistantCount := 0
@@ -569,6 +585,11 @@ func (a *Agent) RunMessages(ctx context.Context, input Message) (*RunResult, err
 
 	if res.Aborted {
 		res.Abandoned = a.pending()
+	}
+	// 工具转交的等待项：交给宿主去等、完成后唤醒（见 RunResult.Awaiting）。
+	// abort 时不交：这轮被用户按停了，再在后台叫醒他只会更困惑。
+	if !res.Aborted {
+		res.Awaiting = a.takeAwaiting()
 	}
 	a.emit.Emit(AgentEndEvent{Messages: runMessagesSince(a.opts.Session, startIdx), Aborted: res.Aborted, Err: res.Err})
 	res.Turns = assistantCount
@@ -861,6 +882,12 @@ func (a *Agent) runTools(ctx context.Context, calls []ToolCallBlock) []*ToolResu
 			msg.Content = append([]Block{TextBlock{Text: "工具执行失败: " + r.Err.Error()}}, msg.Content...)
 		}
 		out[i] = msg
+		// 工具把「等外部事件」转交上来：记下，收尾时给宿主。
+		if aw := r.Result.Await; aw != nil {
+			a.awaitMu.Lock()
+			a.awaiting = append(a.awaiting, aw)
+			a.awaitMu.Unlock()
+		}
 		a.emit.Emit(ToolExecutionEndEvent{
 			Call: ToolCallBlock{
 				ID:        tcalls[i].ID,
@@ -872,5 +899,20 @@ func (a *Agent) runTools(ctx context.Context, calls []ToolCallBlock) []*ToolResu
 			Parallel: r.Parallel,
 		})
 	}
+	return out
+}
+
+// takeAwaiting 取走本 run 收集的等待项（tools.Result.Await）。
+//
+// 与 steering/followUp 不同，这里不做队列：等待项属于「本次 run 的收尾结论」，
+// 由宿主（TUI）在 run 结束后立刻接管。取走即清空，避免跨 run 串味。
+func (a *Agent) takeAwaiting() []*tools.Await {
+	a.awaitMu.Lock()
+	defer a.awaitMu.Unlock()
+	if len(a.awaiting) == 0 {
+		return nil
+	}
+	out := a.awaiting
+	a.awaiting = nil
 	return out
 }

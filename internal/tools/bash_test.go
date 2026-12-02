@@ -124,7 +124,7 @@ func TestBashTimeoutGoesBackground(t *testing.T) {
 	if id == "" {
 		t.Fatal("缺少 sessionId")
 	}
-	out := NewBashOutputTool(bt.Manager)
+	out := NewBashOutputTool(bt.Manager, false)
 	// 轮询直到结束
 	deadline := time.Now().Add(10 * time.Second)
 	var last Result
@@ -159,7 +159,7 @@ func TestBashBackgroundAndKill(t *testing.T) {
 		t.Fatalf("缺少 sessionId: %s", res.Text())
 	}
 	time.Sleep(400 * time.Millisecond)
-	out, _ := NewBashOutputTool(bt.Manager).Execute(ctx_(), Args{"sessionId": id})
+	out, _ := NewBashOutputTool(bt.Manager, false).Execute(ctx_(), Args{"sessionId": id})
 	if !strings.Contains(out.Text(), "bg") {
 		t.Fatalf("未取到后台输出: %q", out.Text())
 	}
@@ -170,7 +170,7 @@ func TestBashBackgroundAndKill(t *testing.T) {
 	// 杀掉后应最终变为 done
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		out, _ = NewBashOutputTool(bt.Manager).Execute(ctx_(), Args{"sessionId": id})
+		out, _ = NewBashOutputTool(bt.Manager, false).Execute(ctx_(), Args{"sessionId": id})
 		if strings.Contains(out.Text(), "done(") {
 			return
 		}
@@ -194,7 +194,7 @@ func TestBashBackgroundHugeLine(t *testing.T) {
 	if id == "" {
 		t.Fatalf("缺少 sessionId: %s", res.Text())
 	}
-	out := NewBashOutputTool(bt.Manager)
+	out := NewBashOutputTool(bt.Manager, false)
 	deadline := time.Now().Add(20 * time.Second)
 	var last Result
 	for time.Now().Before(deadline) {
@@ -228,7 +228,7 @@ func TestBashOutputFilter(t *testing.T) {
 	d, _ := bg.Details.(map[string]any)
 	id, _ := d["sessionId"].(string)
 	time.Sleep(400 * time.Millisecond)
-	out, _ := NewBashOutputTool(bt.Manager).Execute(ctx_(), Args{"sessionId": id, "filter": "keep"})
+	out, _ := NewBashOutputTool(bt.Manager, false).Execute(ctx_(), Args{"sessionId": id, "filter": "keep"})
 	text := out.Text()
 	if !strings.Contains(text, "keep-me") || strings.Contains(text, "drop-me") {
 		t.Fatalf("filter 未生效: %q", text)
@@ -281,7 +281,7 @@ func TestBashConcurrent(t *testing.T) {
 
 func TestBashUnknownSession(t *testing.T) {
 	bt, _ := newBash(t)
-	res, _ := NewBashOutputTool(bt.Manager).Execute(ctx_(), Args{"sessionId": "nope"})
+	res, _ := NewBashOutputTool(bt.Manager, false).Execute(ctx_(), Args{"sessionId": "nope"})
 	if !res.IsError {
 		t.Fatal("未知 session 应报错")
 	}
@@ -306,5 +306,109 @@ func TestBashOutputLineBudget(t *testing.T) {
 	}
 	if !res.Truncated {
 		t.Fatal("应标记 Truncated")
+	}
+}
+
+// 宿主声明了唤醒能力（AwaitWakeUp）时，wait=exit 必须**立刻**返回：
+// 结果里带当前快照 + Await，由宿主在后台等、完成后再叫醒 agent。
+// 这条是「不占 turn」的全部意义所在，退化成阻塞就等于功能没了。
+func TestBashOutputAwaitReturnsImmediately(t *testing.T) {
+	bt, _ := newBash(t)
+	res, err := bt.Execute(ctx_(), Args{"command": "echo first && " + sleepCmd(1200), "background": true})
+	if err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	d, _ := res.Details.(map[string]any)
+	id, _ := d["sessionId"].(string)
+	if id == "" {
+		t.Fatalf("缺少 sessionId: %s", res.Text())
+	}
+	time.Sleep(200 * time.Millisecond)
+
+	out := NewBashOutputTool(bt.Manager, true)
+	start := time.Now()
+	got, err := out.Execute(ctx_(), Args{"sessionId": id, "wait": "exit"})
+	if err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	if waited := time.Since(start); waited > 500*time.Millisecond {
+		t.Fatalf("wait=exit 不该阻塞，实际等了 %v", waited)
+	}
+	if got.Await == nil {
+		t.Fatalf("应返回 Await，实际没有: %s", got.Text())
+	}
+	if got.Await.ID != id || got.Await.Kind != AwaitBashExit {
+		t.Fatalf("Await 字段不对: %+v", got.Await)
+	}
+	// 文本要让模型知道「不用再轮询」
+	text := got.Text()
+	if !strings.Contains(text, "已转入后台等待") || !strings.Contains(text, "bash_output") {
+		t.Fatalf("提示文案不对: %q", text)
+	}
+	if !strings.Contains(text, "first") {
+		t.Fatalf("应带上当前快照: %q", text)
+	}
+
+	// 宿主拿 Await 去等：应当能等到进程结束（这条替 supervisor 走路）
+	fin, err := bt.Manager.Read(context.Background(), got.Await.ID, got.Await.Cursor,
+		got.Await.Filter, WaitExit, 10*time.Second)
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	if !fin.Done {
+		t.Fatalf("没等到结束: %+v", fin)
+	}
+}
+
+// 已经结束的会话不必转后台：AwaitWakeUp 下也要一次把全文和状态交出去。
+func TestBashOutputAwaitPassesThroughFinished(t *testing.T) {
+	bt, _ := newBash(t)
+	res, _ := bt.Execute(ctx_(), Args{"command": "echo done-now", "background": true})
+	d, _ := res.Details.(map[string]any)
+	id, _ := d["sessionId"].(string)
+	if id == "" {
+		t.Fatalf("缺少 sessionId: %s", res.Text())
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		out, _ := NewBashOutputTool(bt.Manager, false).Execute(ctx_(), Args{"sessionId": id})
+		if strings.Contains(out.Text(), "done(exit 0)") {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	out, _ := NewBashOutputTool(bt.Manager, true).Execute(ctx_(), Args{"sessionId": id, "wait": "exit"})
+	if out.Await != nil {
+		t.Fatalf("已结束的会话不该返回 Await: %s", out.Text())
+	}
+	if !strings.Contains(out.Text(), "done(exit 0)") {
+		t.Fatalf("应直接给出结束状态: %q", out.Text())
+	}
+}
+
+// 等待/唤醒是宿主能力：没声明（ACP、--mode json/rpc、-p）就必须保持阻塞的老语义。
+// 这条守的是「策略不能悄悄扩散」——一旦哪个调用方漏传，行为就变成「丢结果」。
+func TestRegistryAwaitWakeUpFollowsOption(t *testing.T) {
+	for _, want := range []bool{false, true} {
+		reg, _ := DefaultRegistry(Options{Policy: testPolicy(t), AwaitWakeUp: want})
+		tool, ok := reg.Get("bash_output")
+		if !ok {
+			t.Fatal("没有注册 bash_output")
+		}
+		out, ok := tool.(*BashOutputTool)
+		if !ok {
+			t.Fatalf("bash_output 类型不对: %T", tool)
+		}
+		if out.AwaitWakeUp != want {
+			t.Fatalf("AwaitWakeUp=%v 时工具拿到 AwaitWakeUp=%v", want, out.AwaitWakeUp)
+		}
+		// 描述必须跟着能力变：模型在两种宿主下不该读到同一句话。
+		desc := out.Description()
+		if want && !strings.Contains(desc, "不会阻塞") {
+			t.Errorf("开启唤醒时描述应说明不阻塞: %q", desc)
+		}
+		if !want && !strings.Contains(desc, "阻塞到") {
+			t.Errorf("关闭唤醒时描述应说明会阻塞: %q", desc)
+		}
 	}
 }

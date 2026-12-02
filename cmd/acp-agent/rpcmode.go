@@ -398,7 +398,7 @@ func (s *rpcSession) buildRunner(ctx context.Context) (rpcTaskRunner, error) {
 	termOut.quiet = true
 	// stdin 属于 RPC 命令通道：权限询问绝不能从它读（ask 已提成 auto）。
 	in := bufio.NewReader(strings.NewReader(""))
-	ap, err := newApp(ctx, cfg, prov, model, in, termOut, false, false)
+	ap, err := newApp(ctx, cfg, prov, model, in, termOut, false, false, false)
 	if err != nil {
 		return nil, err
 	}

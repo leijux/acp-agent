@@ -249,6 +249,12 @@ type Options struct {
 	// Memory 非空时注册 memory 工具（跨会话持久记忆）。
 	// 为 nil 表示记忆不可用（未启用或打开失败），此时不注册。
 	Memory *memory.Store
+	// AwaitWakeUp 表示宿主能「等一个后台任务完成后再自己开一轮」。
+	//
+	// 打开时 bash_output 的 wait=output/exit 不再阻塞：返回当前快照 +
+	// Result.Await，宿主负责在后台等并注入 <task_notification>。
+	// 当前只有 TUI 开（ACP / --mode json|rpc / 一次性 -p 都拿不到唤醒手段）。
+	AwaitWakeUp bool
 	// Disable 指定不注册的工具名。
 	Disable []string
 }
@@ -293,7 +299,7 @@ func DefaultRegistry(o Options) (*Registry, *BashManager) {
 		NewGlobTool(o.Policy),
 		NewGrepTool(o.Policy),
 		bash,
-		NewBashOutputTool(bash.Manager),
+		NewBashOutputTool(bash.Manager, o.AwaitWakeUp),
 		NewBashKillTool(bash.Manager),
 		NewJSToolWithPolicy(o.Policy),
 		NewTodoTool(),

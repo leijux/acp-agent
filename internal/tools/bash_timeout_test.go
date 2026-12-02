@@ -103,7 +103,7 @@ func TestBashManagerAttachDrainsOutput(t *testing.T) {
 		t.Fatalf("缺少 sessionId: %s", res.Text())
 	}
 
-	out := NewBashOutputTool(bt.Manager)
+	out := NewBashOutputTool(bt.Manager, false)
 	deadline := time.Now().Add(10 * time.Second)
 	var last Result
 	for time.Now().Before(deadline) {
