@@ -180,7 +180,6 @@ func hasTextContent(blocks []Block) bool {
 	return false
 }
 
-
 // nextToolResult 返回紧邻 i 之后的那条 tool 消息（没有则 false）。
 func nextToolResult(msgs []Message, i int) (*ToolResultMessage, bool) {
 	if i+1 >= len(msgs) {

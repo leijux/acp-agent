@@ -29,6 +29,7 @@ import (
 	"github.com/leijux/acp-agent/internal/acp"
 	"github.com/leijux/acp-agent/internal/agent"
 	"github.com/leijux/acp-agent/internal/mcp"
+	"github.com/leijux/acp-agent/internal/memory"
 	"github.com/leijux/acp-agent/internal/provider"
 	"github.com/leijux/acp-agent/internal/skills"
 	"github.com/leijux/acp-agent/internal/tools"
@@ -101,12 +102,13 @@ type flags struct {
 	temperature    float64
 	temperatureSet bool
 	// mode 是输出模式："" 是人类交互，"json" 是 Pi 兼容的事件流（供编排器）。
-	mode           string
-	noSession      bool
-	noContextFiles bool
-	noMentions     bool
-	noSkills       bool
-	noPiSkills     bool
+	mode            string
+	noSession       bool
+	noContextFiles  bool
+	noMentions      bool
+	noSkills        bool
+	noPiSkills      bool
+	noBuiltinSkills bool
 	// skillFiles 是 Pi 的 --skill（可重复）：调用方显式点名的 SKILL.md。
 	// Multica MUL-8421 起用它下发 per-agent 技能（不再依赖项目目录里的 .pi/skills）。
 	skillFiles []string
@@ -121,7 +123,7 @@ type flags struct {
 	noTools           bool // 关闭全部工具（含 MCP）
 	noBuiltinTools    bool // 关闭内建工具，保留 MCP
 	// extensions 是 --extension/-e 给出的 Pi 扩展文件。我们不执行扩展 JS，只从
-// 文件里提取 mcpServers（某些编排器用它下发受管 MCP 配置）。
+	// 文件里提取 mcpServers（某些编排器用它下发受管 MCP 配置）。
 	extensions    []string
 	acpMode       bool
 	listEndpoints bool
@@ -180,6 +182,10 @@ func newFlagSet(f *flags) *flag.FlagSet {
 	// （Multica 等）下发 per-agent 技能的唯一天道；万一仓库里恰好有 .pi/skills
 	// 不想被读，用这个 flag 关掉。
 	fs.BoolVar(&f.noPiSkills, "no-pi-skills", false, "不读 Pi 私有技能目录（.pi/skills、~/.pi/agent/skills）")
+	// 内嵌技能（builtin/<name>/SKILL.md，//go:embed）是二进制自带的说明书。
+	// 想自己写一份同名技能时用不着关它（磁盘同名技能本来就压过内置），
+	// 这个 flag 是给「完全不想要这些工具说明、怕它影响输出风格」的场景。
+	fs.BoolVar(&f.noBuiltinSkills, "no-builtin-skills", false, "不加载编译进二进制的内嵌技能")
 	// Pi 的 --skill <path>（可重复）：显式加载这几份 SKILL.md，不靠目录发现。
 	// 编排器（Multica 等）按这个形状下发 per-agent 技能，不认会直接解析失败。
 	fs.Func("skill", "显式加载的技能文件或目录（Pi 兼容，可重复）", func(v string) error {
@@ -507,17 +513,19 @@ func printEndpoints() {
 // ---------- app ----------
 
 type app struct {
-	cfg      Config
-	prov     agent.Provider
-	agent    *agent.Agent
-	reg      *tools.Registry
-	rawReg   *tools.Registry // 未被本地 guard 包裹的原始 registry（ACP 模式用）
-	mcp      *mcp.Manager
-	guard    *guard
+	cfg    Config
+	prov   agent.Provider
+	agent  *agent.Agent
+	reg    *tools.Registry
+	rawReg *tools.Registry // 未被本地 guard 包裹的原始 registry（ACP 模式用）
+	mcp    *mcp.Manager
+	guard  *guard
 	// ACP 会话按 cwd 重建工具集时复用的进程级能力。
 	search    tools.SearchProvider
 	fetch     tools.FetchProvider
 	webUsable bool
+	// mem 是进程级持久记忆库（为 nil 表示本进程未启用记忆）。
+	mem      *memory.Store
 	sess     *agent.Session
 	sessPath string
 	store    sessionStore
@@ -577,7 +585,11 @@ func newApp(ctx context.Context, cfg Config, prov agent.Provider, model agent.Mo
 		Files:      cfg.SkillFiles,
 		Disabled:   cfg.DisableSkills,
 		NoPiDirs:   cfg.NoPiSkills,
+		NoBuiltin:  cfg.NoBuiltinSkills,
 	})
+
+	// 持久记忆：一个进程一份，ACP 会话重建工具集时复用。
+	memStore := openMemory(cfg, term.humanOut())
 
 	reg, bashMgr := tools.DefaultRegistry(tools.Options{
 		Policy: tools.Policy{
@@ -585,7 +597,7 @@ func newApp(ctx context.Context, cfg Config, prov agent.Provider, model agent.Mo
 			// 写网络（fetch 非 GET/HEAD）只在 auto 下放行：js 不是改动型工具，
 			// ask 下放行就等于绕过了 bash 那条确认路径。
 			AllowNetworkWrite: mode == modeAuto,
-		AllowScriptWrite:  mode == modeAuto,
+			AllowScriptWrite:  mode == modeAuto,
 		},
 		// auto 模式已全部放行，root 边界只会让模型绕道 bash（bash 的命令
 		// 本身不受 Root 约束）；ask/readonly 保留边界。
@@ -596,7 +608,14 @@ func newApp(ctx context.Context, cfg Config, prov agent.Provider, model agent.Mo
 		Search:       searchProvider,
 		Fetch:        fetchProvider,
 		Skills:       skillSet.Skills,
+		Memory:       memStore,
 	})
+	if memStore != nil {
+		// 库句柄挂在 app 级 registry 上：进程退出时关一次。
+		// 不要把这个 cleanup 搬到 ACP 的会话级 registry（newACPSession）——
+		// 库是进程级共享的，一个会话关闭就会把其它会话正在用的库关掉。
+		reg.AddCleanup(func() { _ = memStore.Close() })
+	}
 	// 进程退出时的回收不动手做：后台 bash 与后台子代理都登记在
 	// Registry.AddCleanup 上，会话关闭（ACP）或进程结束时统一跑。
 	_ = bashMgr
@@ -649,6 +668,8 @@ func newApp(ctx context.Context, cfg Config, prov agent.Provider, model agent.Mo
 		ContextWindow: model.ContextWindow,
 		ThinkingLevel: cfg.ThinkingLevel,
 		Temperature:   temperature,
+		// 自动召回：每个 run 入口查一次记忆库（开关见 ACP_AGENT_AUTO_RECALL）。
+		AutoRecall: newAutoRecall(memStore),
 	}
 	a, err := agent.New(opts)
 	if err != nil {
@@ -666,6 +687,7 @@ func newApp(ctx context.Context, cfg Config, prov agent.Provider, model agent.Mo
 		search:    searchProvider,
 		fetch:     fetchProvider,
 		webUsable: webUsable,
+		mem:       memStore,
 		sess:      sess,
 		sessPath:  sessPath,
 		store:     newSessionStore(cfg.Root),
@@ -828,6 +850,9 @@ func (a *app) serveACP(ctx context.Context) error {
 		SessionFor: a.newACPSession,
 		MaxTurns:   a.cfg.MaxTurns,
 		Permission: perm,
+		// 记忆库是进程级的：ACP 每个会话都重建工具集与 agent，
+		// 召回回调却应共用同一个库（跨会话复用结论正是记忆的意义）。
+		AutoRecall: newAutoRecall(a.mem),
 	})
 	if err != nil {
 		return err

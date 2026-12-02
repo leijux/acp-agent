@@ -18,6 +18,7 @@ import (
 //   - 注册发生在 wrapRegistry 之前（调用方保证），所以远程工具和内置
 //     工具共享同一套权限门禁。
 //   - 返回的 Manager 由 app 持有，退出时 Close 回收子进程树。
+//
 // connectMCP 加载 MCP 配置并连接。
 //
 // quiet 为真时不往 term 打启动日志：/reload 发生在 TUI 渲染期间，直接写 stderr

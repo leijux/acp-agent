@@ -37,6 +37,7 @@
 - frontmatter：`name`、`description`、`disable-model-invocation`（其余字段忽略但保留原样）
 - system prompt 注入 skill 名单
 - `skill` 工具按需加载正文与 bundled 文件
+- **内嵌技能（`//go:embed`）**：随二进制发布的技能，见 §12
 
 ### 明确不做
 
@@ -236,4 +237,26 @@ ConcurrencySafe() true
 4. `cmd/acp-agent` 接线（`--no-skills` / `disableSkills` / `skills`）+ ACP 会话
 5. 文档（`docs/tools.md`、`docs/cli.md`）
 
-每步独立可测；第 3 步（prompt 注入）之前不影响任何现有行为。
+## 12. 内嵌技能（builtin）
+
+有些技能是 agent 自己能力的使用说明（例如 `memory` 工具怎么写、什么时候 recall），
+不是用户资产：不应依赖用户在 `.agents/skills` 里摆一份，也不该换项目就消失。
+它们用 `//go:embed` 编进二进制：
+
+```
+internal/skills/builtin/<name>/SKILL.md     ← 源文件（规范格式，与磁盘技能完全一致）
+```
+
+| 行为 | 细节 |
+|---|---|
+| 解析 | 与磁盘技能同一条 `parseSkill`：同一套 frontmatter / 校验 / 缺 `description` 就丢掉 |
+| 位置 | `Path = builtin:<name>`，`Dir` 为空串，`Embedded = true`（没有随附文件） |
+| 优先级 | **最低**（在全部磁盘发现之后追加）：同名磁盘技能赢，且**不产生 warning**（覆盖内置是预期用法，用户改行为不需要重编二进制） |
+| prompt | location 渲染成 `builtin:<name>`，并在引导句后补一行「这些只能用 skill 工具加载，read 打不开」 |
+| 开关 | `Options.NoBuiltin` / `--no-builtin-skills`；`--no-skills` 一律关（含内嵌） |
+| 工具 | `skill(name)` 直接返回内存里的正文；`skill(name, file)` 对内嵌技能报错（没有目录） |
+
+现有内嵌技能：`memory`（持久记忆工具的写入门槛、`recall` 时机、`link` 判断标准）。
+新增只需在 `builtin/<name>/SKILL.md` 放一份规范格式的文件 —— `//go:embed builtin/*/SKILL.md`
+自动收录，无需改代码。
+

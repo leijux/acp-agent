@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/leijux/acp-agent/internal/memory"
 	"github.com/leijux/acp-agent/internal/skills"
 )
 
@@ -17,7 +18,6 @@ import (
 type SubagentRunner func(ctx context.Context, agent, task string) (string, error)
 
 // SubagentTool 把子任务委派给独立 agent。
-//
 type SubagentTool struct {
 	Runner SubagentRunner
 	// Manager 是后台任务管理器（为 nil 时由 Runner 自动构造）。
@@ -246,6 +246,9 @@ type Options struct {
 	// Skills 是发现的技能清单。非空时注册 skill 工具；为空则不注册
 	// （没东西可加载时，一段工具描述只是白占 prompt）。
 	Skills []skills.Skill
+	// Memory 非空时注册 memory 工具（跨会话持久记忆）。
+	// 为 nil 表示记忆不可用（未启用或打开失败），此时不注册。
+	Memory *memory.Store
 	// Disable 指定不注册的工具名。
 	Disable []string
 }
@@ -325,6 +328,11 @@ func DefaultRegistry(o Options) (*Registry, *BashManager) {
 	// 一个只会回答「没有技能」的工具不值得。
 	if len(o.Skills) > 0 && !disableAll && !disable["skill"] {
 		r.MustRegister(NewSkillTool(o.Skills))
+	}
+	// 记忆库打开失败时调用方会传 nil，这时整个工具都不出现 ——
+	// 一个每次调用都报错的 memory 工具只会让模型反复试。
+	if o.Memory != nil && !disableAll && !disable["memory"] {
+		r.MustRegister(NewMemoryTool(o.Memory))
 	}
 	if !disableAll && !disable["parallel"] {
 		r.MustRegister(NewParallelTool(r, o.MaxParallel))

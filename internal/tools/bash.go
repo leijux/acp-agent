@@ -94,7 +94,7 @@ func (t *BashTool) Execute(ctx context.Context, a Args) (Result, error) {
 			return ErrorResult("启动后台命令失败：%v", err), nil
 		}
 		return Result{
-			Content: []Block{{Kind: KindText, Text: fmt.Sprintf("已转入后台，sessionId=%s\n用 bash_output 读取输出" +
+			Content: []Block{{Kind: KindText, Text: fmt.Sprintf("已转入后台，sessionId=%s\n用 bash_output 读取输出"+
 				"（wait=\"exit\" 可直接等到结束，wait=\"output\" 等到有新输出），bash_kill 终止。", id)}},
 			Details: map[string]any{"sessionId": id, "command": cmd, "background": true},
 		}, nil
@@ -187,11 +187,11 @@ func headLines(p []byte, n int) []byte {
 // 前台超时接管时，写入端（解释器）已经在往它写，后台会话只是接管读取，
 // 因此不会丢掉已经产生、但尚未被前台取走的输出。
 type sharedOutput struct {
-	mu    sync.Mutex
-	b     bytes.Buffer
-	limit int
-	lines int  // 已缓冲的完整行数（用于行数预算）
-	drop  bool // 字节上限被突破
+	mu        sync.Mutex
+	b         bytes.Buffer
+	limit     int
+	lines     int  // 已缓冲的完整行数（用于行数预算）
+	drop      bool // 字节上限被突破
 	dropLines bool // 行数预算被突破
 	// onWrite 在每次写入后调用（锁外），用来唤醒被接管会话的等待者。
 	onWrite func()

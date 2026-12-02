@@ -106,11 +106,11 @@ type Model struct {
 
 func newModel(ui *UI, opts Options) *Model {
 	m := &Model{
-		ui:       ui,
-		opts:     opts,
-		vp:       newViewport(),
-		header:   opts.Header,
-		status:   opts.Status,
+		ui:         ui,
+		opts:       opts,
+		vp:         newViewport(),
+		header:     opts.Header,
+		status:     opts.Status,
 		selBlock:   -1,
 		mouse:      !opts.NoMouse,
 		turnFrom:   -1,

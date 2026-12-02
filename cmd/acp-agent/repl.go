@@ -1,11 +1,11 @@
 package main
 
 import (
-	"github.com/leijux/acp-agent/internal/tools"
-	"github.com/leijux/acp-agent/internal/skills"
 	"context"
 	"errors"
 	"fmt"
+	"github.com/leijux/acp-agent/internal/skills"
+	"github.com/leijux/acp-agent/internal/tools"
 	"io"
 	"os"
 	"strconv"
@@ -639,6 +639,7 @@ func (a *app) reloadSkills() (total, changed int, err error) {
 		Files:      a.cfg.SkillFiles,
 		Disabled:   a.cfg.DisableSkills,
 		NoPiDirs:   a.cfg.NoPiSkills,
+		NoBuiltin:  a.cfg.NoBuiltinSkills,
 	})
 	after := map[string]bool{}
 	for _, s := range skillSet.Skills {

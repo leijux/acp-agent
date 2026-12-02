@@ -30,6 +30,10 @@ type AgentConfig struct {
 	ContextWindow  int
 	DisableCompact bool
 
+	// AutoRecall 是进程级自动召回（记忆库一个进程一份，与项目无关）。
+	// nil = 不自动召回。会话级不覆盖它：记忆本来就是跨会话/跨项目的。
+	AutoRecall agent.RecallFunc
+
 	// Session 可选：为 true 时用 agent.Session 的持久化目录恢复历史。
 	// Dir 为空则不持久化。
 	Dir string
@@ -276,6 +280,7 @@ func (h *AgentHandler) setup(ctx context.Context, s *ServerSession, hist *agent.
 		MaxTurns:           h.cfg.MaxTurns,
 		ContextWindow:      h.cfg.ContextWindow,
 		DisableAutoCompact: h.cfg.DisableCompact,
+		AutoRecall:         h.cfg.AutoRecall,
 	})
 	if err != nil {
 		return SessionSetup{}, err

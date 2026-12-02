@@ -23,8 +23,8 @@ func pressureSession(t *testing.T) *kernel.Session {
 	s, err := k.NewSession(kernel.Config{
 		ModelContextLimit: 200_000,
 		Overrides: map[string]any{"nudge": map[string]any{
-			"maxContextLimitPct":    0.75,
-			"maxEstimateHoldRounds": 2,
+			"maxContextLimitPct":            0.75,
+			"maxEstimateHoldRounds":         2,
 			"requireUsageSampleForPressure": true,
 		}},
 	})

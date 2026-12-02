@@ -62,6 +62,9 @@ type Skill struct {
 	Body string
 	// Project 表示来自项目目录（否则是用户级/自定义）。
 	Project bool
+	// Embedded 表示技能正文编译进了二进制（见 builtin.go）：没有磁盘目录，
+	// Path 是 `builtin:<name>`，只能由 skill 工具加载，随附文件也没有。
+	Embedded bool
 	// DisableModelInvocation 为真时不进 prompt 名单，但仍可用工具显式加载。
 	DisableModelInvocation bool
 }
@@ -84,6 +87,8 @@ type Options struct {
 	NoPiDirs bool
 	// Disabled 为真时直接返回空结果（--no-skills / disableSkills）。
 	Disabled bool
+	// NoBuiltin 为真时不加载内嵌技能（--no-builtin-skills）。
+	NoBuiltin bool
 }
 
 // Result 是发现结果。Warnings 不阻断加载（与 Pi 一致），供调用方打日志。
@@ -169,6 +174,18 @@ func Discover(opts Options) Result {
 		}
 		addDir(filepath.Clean(p), false)
 	}
+
+	// 内嵌技能放在最后：磁盘上的同名技能压过它（覆盖内置是预期用法），
+	// 因此这里静默让位，不产生「重复定义」warning。
+	if !opts.NoBuiltin {
+		for _, s := range Builtin() {
+			if seen[s.Name] {
+				continue
+			}
+			seen[s.Name] = true
+			res.Skills = append(res.Skills, s)
+		}
+	}
 	return res
 }
 
@@ -250,31 +267,44 @@ func loadSkill(path string, project bool) (Skill, []string, bool) {
 		return Skill{}, warnings, false
 	}
 	dir := filepath.Dir(path)
-	front, body := splitFrontmatter(string(data))
+	s, warnings, ok := parseSkill(path, filepath.Base(dir), string(data))
+	if !ok {
+		return Skill{}, warnings, false
+	}
+	s.Dir = dir
+	s.Project = project
+	return s, warnings, true
+}
+
+// parseSkill 解析 SKILL.md 的文本内容。
+//
+// location 是写进 prompt 的位置（磁盘绝对路径，或内嵌技能的 `builtin:<name>`），
+// defaultName 是 frontmatter 没写 name 时的兜底（磁盘用父目录名，与 Pi 一致）。
+// Dir / Project 由调用方按来源补上。
+func parseSkill(location, defaultName, data string) (Skill, []string, bool) {
+	var warnings []string
+	front, body := splitFrontmatter(data)
 
 	name := strings.TrimSpace(front["name"])
 	if name == "" {
-		// 规范允许缺省，用父目录名（与 Pi 一致）。
-		name = filepath.Base(dir)
+		name = defaultName
 	}
 	desc := strings.TrimSpace(front["description"])
 	if desc == "" {
-		warnings = append(warnings, fmt.Sprintf("skill %s 缺少 description，已跳过", path))
+		warnings = append(warnings, fmt.Sprintf("skill %s 缺少 description，已跳过", location))
 		return Skill{}, warnings, false
 	}
 	if len(desc) > MaxDescriptionLen {
 		desc = desc[:MaxDescriptionLen]
 	}
 	for _, msg := range validateName(name) {
-		warnings = append(warnings, fmt.Sprintf("skill %s: %s", path, msg))
+		warnings = append(warnings, fmt.Sprintf("skill %s: %s", location, msg))
 	}
 	return Skill{
 		Name:                   name,
 		Description:            desc,
-		Path:                   path,
-		Dir:                    dir,
+		Path:                   location,
 		Body:                   body,
-		Project:                project,
 		DisableModelInvocation: isTrue(front["disable-model-invocation"]),
 	}, warnings, true
 }
@@ -400,7 +430,15 @@ func PromptBlock(list []Skill, maxPrompt int) string {
 	b.WriteString("The following skills provide specialized instructions for specific tasks.\n")
 	b.WriteString("Use the skill tool (or the read tool) to load a skill's file when the task matches its description.\n")
 	b.WriteString("When a skill file references a relative path, resolve it against the skill directory ")
-	b.WriteString("(parent of SKILL.md / dirname of the path) and use that absolute path in tool commands.\n\n")
+	b.WriteString("(parent of SKILL.md / dirname of the path) and use that absolute path in tool commands.\n")
+	for _, s := range visible {
+		if s.Embedded {
+			b.WriteString("Skills whose location starts with `" + BuiltinPrefix + "` are compiled into this binary: ")
+			b.WriteString("load them with the skill tool; the read tool cannot open that location.\n")
+			break
+		}
+	}
+	b.WriteString("\n")
 	b.WriteString("<available_skills>\n")
 	for _, s := range visible {
 		b.WriteString("  <skill>\n")

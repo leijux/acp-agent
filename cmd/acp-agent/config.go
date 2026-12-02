@@ -80,6 +80,9 @@ type Config struct {
 	// NoPiSkills 不读 Pi 私有技能目录（--no-pi-skills / noPiSkills）。
 	// 默认读：编排器（Multica）把 per-agent 技能写进 <workDir>/.pi/skills。
 	NoPiSkills bool `json:"noPiSkills,omitempty"`
+	// NoBuiltinSkills 不加载编译进二进制的内嵌技能
+	// （--no-builtin-skills / noBuiltinSkills），见 docs/skills.md §12。
+	NoBuiltinSkills bool `json:"noBuiltinSkills,omitempty"`
 	// SkillFiles 是显式点名的技能文件（Pi 的 --skill / skillFiles）。
 	// 非空时不再扫 .pi/skills：调用方已经把「该加载哪几份」列出来了。
 	SkillFiles []string `json:"skillFiles,omitempty"`
@@ -272,6 +275,9 @@ func (c *Config) applyFlags(f *flags) {
 	}
 	if f.noPiSkills {
 		c.NoPiSkills = true
+	}
+	if f.noBuiltinSkills {
+		c.NoBuiltinSkills = true
 	}
 	c.SkillFiles = append(c.SkillFiles, f.skillFiles...)
 	if f.mcpJSON != "" {

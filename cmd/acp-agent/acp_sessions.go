@@ -34,6 +34,7 @@ func (a *app) newACPSession(cwd string) (acp.SessionConfig, error) {
 		Files:      a.cfg.SkillFiles,
 		Disabled:   a.cfg.DisableSkills,
 		NoPiDirs:   a.cfg.NoPiSkills,
+		NoBuiltin:  a.cfg.NoBuiltinSkills,
 	})
 	reg, _ := tools.DefaultRegistry(tools.Options{
 		Policy: tools.Policy{
@@ -48,6 +49,8 @@ func (a *app) newACPSession(cwd string) (acp.SessionConfig, error) {
 		Search:       a.search,
 		Fetch:        a.fetch,
 		Skills:       skillSet.Skills,
+		// 记忆是进程级的：切项目不换库（跨项目复用同一条决策才是记忆的意义）。
+		Memory: a.mem,
 	})
 	a.inheritMCPTools(reg)
 

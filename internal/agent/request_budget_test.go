@@ -10,7 +10,9 @@ import (
 
 // stubProvider 是无限次可用的 Provider（ScriptedProvider 的响应序列会被消费完，
 // 而压缩重试路径需要对同一个 provider 连发多次请求）。
-type stubProvider struct{ fn func(req Request) (*AssistantMessage, error) }
+type stubProvider struct {
+	fn func(req Request) (*AssistantMessage, error)
+}
 
 func (p *stubProvider) Stream(ctx context.Context, req Request, sink Sink) (*AssistantMessage, error) {
 	return p.fn(req)

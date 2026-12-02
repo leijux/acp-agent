@@ -41,7 +41,7 @@ description: 我的写作风格。
 写简洁。
 `)
 
-	got := Discover(Options{Root: root, Home: home})
+	got := discover(Options{Root: root, Home: home})
 	if len(got.Skills) != 2 {
 		t.Fatalf("发现 %d 个技能, want 2: %+v (warnings=%v)", len(got.Skills), got.Skills, got.Warnings)
 	}
@@ -90,7 +90,7 @@ body
 	if err := os.MkdirAll(deep, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	got := Discover(Options{Root: deep, Home: t.TempDir()})
+	got := discover(Options{Root: deep, Home: t.TempDir()})
 	if _, ok := Find(got.Skills, "repo-skill"); !ok {
 		t.Fatalf("从子目录应能发现仓库根的技能: %+v", got.Skills)
 	}
@@ -116,7 +116,7 @@ description: 用户版
 user
 `)
 
-	got := Discover(Options{Root: root, Home: home})
+	got := discover(Options{Root: root, Home: home})
 	if len(got.Skills) != 1 {
 		t.Fatalf("同名应只保留一个: %+v", got.Skills)
 	}
@@ -152,7 +152,7 @@ description: 只在下发里
 body
 `)
 
-	got := Discover(Options{Root: root, Home: t.TempDir()})
+	got := discover(Options{Root: root, Home: t.TempDir()})
 	if len(got.Skills) != 2 {
 		t.Fatalf("发现 %d 个: %+v (warnings=%v)", len(got.Skills), got.Skills, got.Warnings)
 	}
@@ -188,7 +188,7 @@ description: Pi 用户级
 pi
 `)
 
-	got := Discover(Options{Root: root, Home: home})
+	got := discover(Options{Root: root, Home: home})
 	if len(got.Skills) != 1 {
 		t.Fatalf("同名应只留一个: %+v", got.Skills)
 	}
@@ -223,7 +223,7 @@ description: 应该读
 body
 `)
 
-	got := Discover(Options{Root: root, Home: home, NoPiDirs: true})
+	got := discover(Options{Root: root, Home: home, NoPiDirs: true})
 	if len(got.Skills) != 1 || got.Skills[0].Name != "from-agents" {
 		t.Fatalf("NoPiDirs 时只应剩 .agents 的: %+v", got.Skills)
 	}
@@ -250,7 +250,7 @@ description: 子目录 .agents
 body
 `)
 
-	got := Discover(Options{Root: deep, Home: t.TempDir()})
+	got := discover(Options{Root: deep, Home: t.TempDir()})
 	s, ok := Find(got.Skills, "dup")
 	if !ok {
 		t.Fatalf("缺少 dup: %+v", got.Skills)
@@ -266,7 +266,7 @@ description: 仓库外
 ---
 body
 `)
-	got = Discover(Options{Root: deep, Home: t.TempDir()})
+	got = discover(Options{Root: deep, Home: t.TempDir()})
 	if _, ok := Find(got.Skills, "outside-pi"); ok {
 		t.Fatalf(".git 之外不该被扫: %+v", got.Skills)
 	}
@@ -297,7 +297,7 @@ description: 仓库基线
 body
 `)
 
-	got := Discover(Options{Root: root, Home: t.TempDir(), Files: []string{named}})
+	got := discover(Options{Root: root, Home: t.TempDir(), Files: []string{named}})
 	names := map[string]bool{}
 	for _, s := range got.Skills {
 		names[s.Name] = true
@@ -313,7 +313,7 @@ body
 	}
 
 	// 指目录也行（Pi 的 --skill 两种都收）
-	got = Discover(Options{Root: root, Home: t.TempDir(), Files: []string{filepath.Join(root, ".pi", "skills", "named")}})
+	got = discover(Options{Root: root, Home: t.TempDir(), Files: []string{filepath.Join(root, ".pi", "skills", "named")}})
 	if _, ok := Find(got.Skills, "named"); !ok {
 		t.Fatalf("--skill 给目录时未归一成 SKILL.md: %+v", got.Skills)
 	}
@@ -324,7 +324,7 @@ description: 仓库里的同名版
 ---
 repo
 `)
-	got = Discover(Options{Root: root, Home: t.TempDir(), Files: []string{named}})
+	got = discover(Options{Root: root, Home: t.TempDir(), Files: []string{named}})
 	s, ok := Find(got.Skills, "named")
 	if !ok || s.Description != "被点名的" {
 		t.Fatalf("显式名单应压过 .agents 同名: %+v", s)
@@ -346,7 +346,7 @@ description: ok
 ---
 body
 `)
-	got := Discover(Options{Root: root, Home: t.TempDir()})
+	got := discover(Options{Root: root, Home: t.TempDir()})
 	if len(got.Skills) != 1 || got.Skills[0].Name != "good" {
 		t.Fatalf("缺 description 的技能应被跳过: %+v", got.Skills)
 	}
@@ -372,7 +372,7 @@ description: 名字不合法但仍应加载
 ---
 body
 `)
-	got := Discover(Options{Root: root, Home: t.TempDir()})
+	got := discover(Options{Root: root, Home: t.TempDir()})
 	if len(got.Skills) != 1 {
 		t.Fatalf("坏名字只应 warning，不该丢弃: %+v", got.Skills)
 	}
@@ -392,13 +392,13 @@ description: 代码评审流程。
 ---
 body
 `)
-	got := Discover(Options{Root: root, Home: t.TempDir()})
+	got := discover(Options{Root: root, Home: t.TempDir()})
 	if _, ok := Find(got.Skills, "review"); !ok {
 		t.Fatalf("递归目录里的技能未发现（name 应回退到 review）: %+v", got.Skills)
 	}
 
 	// Disabled 直接返回空
-	off := Discover(Options{Root: root, Home: t.TempDir(), Disabled: true})
+	off := discover(Options{Root: root, Home: t.TempDir(), Disabled: true})
 	if len(off.Skills) != 0 {
 		t.Fatalf("Disabled 时应为空: %+v", off.Skills)
 	}
@@ -412,7 +412,7 @@ description: 自定义目录里的技能。
 ---
 body
 `)
-	got := Discover(Options{Root: root, Home: t.TempDir(), ExtraPaths: []string{extra}})
+	got := discover(Options{Root: root, Home: t.TempDir(), ExtraPaths: []string{extra}})
 	if _, ok := Find(got.Skills, "x"); !ok {
 		t.Fatalf("未从 ExtraPaths 发现: %+v", got.Skills)
 	}
@@ -424,7 +424,7 @@ description: 相对路径。
 ---
 body
 `)
-	got = Discover(Options{Root: rel, Home: t.TempDir(), ExtraPaths: []string{"sub"}})
+	got = discover(Options{Root: rel, Home: t.TempDir(), ExtraPaths: []string{"sub"}})
 	if _, ok := Find(got.Skills, "y"); !ok {
 		t.Fatalf("相对 ExtraPaths 未生效: %+v", got.Skills)
 	}
@@ -534,4 +534,11 @@ func TestSplitFrontmatter(t *testing.T) {
 			}
 		})
 	}
+}
+
+// discover 是本文件里所有「磁盘布局」用例的入口：关掉内嵌技能，
+// 只断言目录发现的语义（内嵌技能由 builtin_test.go 单独覆盖）。
+func discover(opts Options) Result {
+	opts.NoBuiltin = true
+	return Discover(opts)
 }

@@ -85,9 +85,9 @@ type Kernel struct {
 	// customBundle 表示 opts.Bundle 是宿主导入的（不是内嵌产物），
 	// Version() 对它不报版本。
 	customBundle bool
-	progOnce sync.Once
-	prog     *moejs.Script
-	progErr  error
+	progOnce     sync.Once
+	prog         *moejs.Script
+	progErr      error
 
 	// shared 是 Version/Functions/Call 共用的只读 runtime（避免每次重建）。
 	sharedMu sync.Mutex

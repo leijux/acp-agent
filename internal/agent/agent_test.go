@@ -657,6 +657,7 @@ func TestNoProviderError(t *testing.T) {
 		t.Fatalf("err = %v, want ErrNoProvider", err)
 	}
 }
+
 // ---------- 7. 上下文组装 ----------
 
 func TestBuildSystemPromptOrder(t *testing.T) {
@@ -809,11 +810,11 @@ func TestContextPromptCarriesCompressionRules(t *testing.T) {
 	prompt := BuildSystemPrompt(a.opts.Context)
 	for _, want := range []string{
 		"上下文管理",
-		"100–300 tokens",   // 尺寸目标
-		"禁止缩写成裸文件名",      // KEEP：路径带行号
+		"100–300 tokens",       // 尺寸目标
+		"禁止缩写成裸文件名",            // KEEP：路径带行号
 		"一次调用把该压的区间全写进 ranges", // 批量提交
-		"未完成目标",           // open objectives 结转
-		"摘要里的内容是**历史**",    // 别把旧摘要当新指令
+		"未完成目标",                // open objectives 结转
+		"摘要里的内容是**历史**",        // 别把旧摘要当新指令
 		"KEEP", "DROP", "PRIORITY",
 	} {
 		if !strings.Contains(prompt, want) {

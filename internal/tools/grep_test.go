@@ -146,8 +146,8 @@ func TestGrepLiteralPrefixPresieve(t *testing.T) {
 	p.Root = dir
 	files := map[string]string{
 		"has_prefix.txt": "foo then bar\n",
-		"only_bar.txt":   "only bar here\n",   // 只有后缀，预筛应当整文件跳过
-		"only_foo.txt":   "only foo here\n",   // 有前缀但不匹配整体
+		"only_bar.txt":   "only bar here\n",    // 只有后缀，预筛应当整文件跳过
+		"only_foo.txt":   "only foo here\n",    // 有前缀但不匹配整体
 		"neither.txt":    "nothing relevant\n", // 两者都没有
 	}
 	for name, content := range files {

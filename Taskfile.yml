@@ -21,7 +21,7 @@ vars:
   # 编排器（Multica 的 pi backend）只取第一段 semver（`v?N.N.N`）做能力判定：
   # ≥0.99.0 才下发受管 MCP，≥1.4.0 才协商 steering（argv 换成 --mode rpc）。
   # 所以**前缀必须是能力级别**，不能直接拿 tag——旧 tag（v1.0.0）会把能力判低。
-  # 形如 `1.4.0+local.v1.0.0-3-gabc-dirty`：正则只吃到 1.4.0，后缀仅供追溯。
+  # 形如 `1.4.2+local.v1.0.0-3-gabc-dirty`：正则只吃到 1.4.2，后缀仅供追溯。
   # 改这个数字时同步改 cmd/acp-agent/main.go 的 defaultVersion（有测试守）。
   VERSION:
     sh: |
@@ -67,8 +67,6 @@ tasks:
       - '{{.BIN}}/{{.PROG}}{{.EXE}}'
     cmds:
       - go build -tags '{{.TAGS}}' -trimpath -ldflags '{{.LDFLAGS}}' -o '{{.BIN}}/{{.PROG}}{{.EXE}}' ./cmd/acp-agent
-      # Windows 上 go build 覆盖运行中的 exe 时会把旧文件重命名成 xxx~（占 50MB）。
-      # 进程没退出时删不掉，所以忽略错误；下次构建再清。
       - cmd: rm -f '{{.BIN}}/{{.PROG}}{{.EXE}}~'
         ignore_error: true
 
@@ -145,6 +143,16 @@ tasks:
             go build -tags '{{.SEG_TAGS}}' -trimpath -ldflags '{{.LDFLAGS}}' -o "$out" ./cmd/acp-agent
         done
 
+  # 打包成发布资产（tar.gz / zip + SHA256SUMS）。
+  # 不能拿系统 tar/zip：Windows 的 bsdtar 不支持 --mode，打出来是 0666，
+  # 用户解开后不能直接运行；所以由 script/package.mjs 手写归档头。
+  package:
+    desc: 打包 dist/ 产物（task package TAG=v1.4.2）
+    requires:
+      vars: [TAG]
+    cmds:
+      - node script/package.mjs {{.TAG}}
+
   # ── 测试 ────────────────────────────────────────────────────────────────
 
   test:
@@ -195,7 +203,7 @@ tasks:
       - |
         out=$(gofmt -l ./cmd ./internal)
         if [ -n "$out" ]; then
-          echo "以下文件未格式化，运行 `task fmt`:"
+          echo '以下文件未格式化，运行 task fmt：'
           echo "$out"
           exit 1
         fi

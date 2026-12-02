@@ -33,6 +33,7 @@ results := ex.Execute(ctx, []tools.Call{
 | `bash_kill` | ❌ | 杀整个进程组 / 进程树 |
 | `js` | ✅ | 内置 moejs（纯 Go JS 引擎）执行 JavaScript：纯计算、JSON 变换、字符串/正则处理，`fs` 默认只读（`permissions=auto` 下可 `fs.writeFile`），同步 `fetch`（出网受超时/次数/字节预算约束） |
 | `skill` | ✅ | 加载 `.agents/skills` 里的技能：无参列清单、`name` 读 SKILL.md 正文、`name`+`file` 读随附脚本/文档。**未发现技能时不注册**（见下方「Skills」） |
+| `memory` | ❌ | 跨会话持久记忆（`internal/memory`，引擎来自 mnemon）：`remember` / `recall` / `search` / `link` / `show` / `forget` / `status`。**记忆库打不开时不注册**（见下方「记忆」） |
 | `todo` | ❌ | 内存态任务清单（replace/add/update/list） |
 | `web_search` | ✅ | 多 query 并发检索；后端在 `internal/web`（duckduckgo 免 key / searxng / tavily / brave / exa） |
 | `web_fetch` | ✅ | 抓正文：HTML→纯文本（去 nav/footer/script，代码块保留围栏）、GB18030/UTF-16 自动解码、字节+字符双上限 |
@@ -332,8 +333,57 @@ task test:native        # 用系统 shell 跑同一套 tools 测试
 串行参考                    1200 ms
 ```
 
-## 上下文管理工具（context_*）
+## 记忆（memory）
 
+跨会话/跨项目的持久记忆。引擎在 `internal/memory`（SQLite 四图知识库，抄自
+[mnemon](https://github.com/mnemon-dev/mnemon)，见 `third_party/mnemon/README.md`），
+`internal/tools/memory.go` 只负责把一个动作式工具映射到引擎。
+
+| action | 参数 | 行为 |
+|---|---|---|
+| `remember` | `content` `category` `importance` `tags` `entities` | 写入一条结论：查重（仅逐字节相同才跳过）→ 单事务写节点/嵌入/四类边/有效重要性/自动裁剪 → 返回 `semantic_candidates` / `causal_candidates` |
+| `recall` | `query` `limit` `intent` | 意图自适应召回（RRF 锚点 + beam 扩散 + 多信号重排）；`intent` = `WHY`/`WHEN`/`ENTITY`/`GENERAL` |
+| `search` | `query` `limit` | 纯关键词（不扩散图、不用向量），比 recall 便宜 |
+| `link` | `source_id` `target_id` `edge_type` `weight` `meta` | 建边；无向边双向各写一条，`supersedes` 有向只写一条 |
+| `show` / `forget` | `id` | 看全文 / 软删除（保留审计） |
+| `status` | — | 活跃数/上限、边数、向量是否开启、库文件路径 |
+
+设计取舍：
+
+- **不参与“改动型操作要确认”**（`Mutates() == false`）：它只写自己的记忆库，
+  不碰用户文件与进程。让每条 `remember` 都弹确认等于把功能废掉（与 `todo` 同理）。
+- **id 可以用前 8 位**：工具输出打印的是短 id（uuid 全串在上下文里是纯浪费），
+  `show`/`link`/`forget` 做前缀解析，唯一匹配才算数，歧义就报错。
+- **默认不开嵌入**：只有设了 `MNEMON_EMBED_ENDPOINT`（或 `ACP_AGENT_MEMORY_EMBED`）
+  才探测向量服务，否则纯本机关键词 + 图召回，零网络请求。
+- **库打不开就不注册工具**：一个每次调用都报错的 `memory` 只会让模型反复试。
+
+### 自动召回
+
+自动召回是「嬿主代模型查一次」，与工具并行存在：
+
+- **触发点**：`Agent.RunMessages` 入口，用本次用户输入的**前 200 字符**作 query；
+  同一 run 的多轮 tool loop 复用这一次结果（`buildRequest` 只读缓存），否则
+  每轮工具调用都会重查库、把同一段内容反复塞进上下文。
+- **注入位置**：system prompt **末尾**的 `<memory_context>` 段（模型对末尾更敏感）。
+  返回空串就不拼（不留个空段），宿主 prompt 里已有标记则跳过（不重复注入）。
+- **上限**：最多 5 条，单条压成一行并截到 200 字符，整体截到 1500 字符（≈1k
+  token，比一次工具结果小一个量级）。
+- **失败静默**：召回报错（库锁住、嵌入端点掉线）不阻断 run，与自动压缩同一取舍。
+- **装配**：库是进程级的，回调由 `cmd/acp-agent/memory.go:newAutoRecall` 提供，
+  `agent` 包只认 `agent.RecallFunc`，不依赖 `internal/memory`。
+
+环境变量：
+
+| 变量 | 作用 |
+|---|---|
+| `ACP_AGENT_MEMORY_DIR` | 数据目录（默认 `<ConfigDir>/memory`，库文件 `mnemon.db`） |
+| `ACP_AGENT_MEMORY` | `off`/`0`/`false` 时本进程不启用记忆（工具与自动召回一起没了） |
+| `ACP_AGENT_AUTO_RECALL` | `off`/`0`/`false` 时只关自动召回，`memory` 工具保留（默认开启） |
+| `MNEMON_EMBED_ENDPOINT` / `MNEMON_EMBED_MODEL` / `MNEMON_EMBED_API_KEY` | 可选向量服务（Ollama 或 OpenAI 兼容） |
+| `MNEMON_MAX_INSIGHTS` / `MNEMON_AUTO_PRUNE_MIN_AGE` | 容量上限（默认 1000）与自动裁剪宽限期（默认 24h） |
+
+## 上下文管理工具（context_*）
 把压缩的决定权交给模型（对齐上游 billion-context 的主动模式）。四个工具在
 `context.go`，只定义契约；真正的 kernel 操作由 `internal/agent` 通过
 `tools.ContextBackend` 注入 —— 所以本包不依赖 agent，也不依赖 kernel。

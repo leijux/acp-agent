@@ -1,9 +1,9 @@
 package main
 
 import (
-	"github.com/leijux/acp-agent/internal/tools"
-	"context"
 	"bytes"
+	"context"
+	"github.com/leijux/acp-agent/internal/tools"
 	"os"
 	"path/filepath"
 	"strings"
@@ -178,7 +178,7 @@ func TestPiCatalogIgnoresPromptText(t *testing.T) {
 func TestMCPToolNamesOnlyPrefix(t *testing.T) {
 	list := []tools.Tool{
 		fakeTool{name: "mcp__engram__search"},
-		fakeTool{name: "read"},          // 远端重名、注册时被跳过
+		fakeTool{name: "read"}, // 远端重名、注册时被跳过
 		fakeTool{name: "mcp__gh__pr_create"},
 		fakeTool{name: "grep"},
 	}
@@ -196,11 +196,11 @@ func TestMCPToolNamesOnlyPrefix(t *testing.T) {
 
 type fakeTool struct{ name string }
 
-func (f fakeTool) Name() string                       { return f.name }
-func (f fakeTool) Description() string                { return "" }
-func (f fakeTool) Parameters() map[string]any         { return nil }
-func (f fakeTool) ConcurrencySafe() bool               { return true }
-func (f fakeTool) Mutates() bool                      { return false }
+func (f fakeTool) Name() string               { return f.name }
+func (f fakeTool) Description() string        { return "" }
+func (f fakeTool) Parameters() map[string]any { return nil }
+func (f fakeTool) ConcurrencySafe() bool      { return true }
+func (f fakeTool) Mutates() bool              { return false }
 func (f fakeTool) Execute(context.Context, tools.Args) (tools.Result, error) {
 	return tools.Result{}, nil
 }

@@ -95,7 +95,12 @@ func (t *SkillTool) listResult() Result {
 	var b strings.Builder
 	fmt.Fprintf(&b, "可用 skill（%d 个）：\n", len(t.Skills))
 	for _, s := range t.Skills {
-		fmt.Fprintf(&b, "\n- **%s** — %s\n  dir: %s\n", s.Name, s.Description, s.Dir)
+		fmt.Fprintf(&b, "\n- **%s** — %s\n", s.Name, s.Description)
+		if s.Dir != "" {
+			fmt.Fprintf(&b, "  dir: %s\n", s.Dir)
+		} else if s.Embedded {
+			b.WriteString("  （内嵌在二进制内，没有目录）\n")
+		}
 		if s.DisableModelInvocation {
 			b.WriteString("  （不在 system prompt 名单里，只能显式加载）\n")
 		}
@@ -109,16 +114,23 @@ func (t *SkillTool) listResult() Result {
 // loadResult 返回 SKILL.md 正文 + 目录信息。
 func (t *SkillTool) loadResult(s skills.Skill) Result {
 	var b strings.Builder
-	fmt.Fprintf(&b, "[skill: %s]\n[skill dir: %s]\n\n", s.Name, s.Dir)
+	fmt.Fprintf(&b, "[skill: %s]\n", s.Name)
+	if s.Embedded {
+		b.WriteString("[builtin: 内嵌在二进制内，没有随附文件]\n\n")
+	} else {
+		fmt.Fprintf(&b, "[skill dir: %s]\n\n", s.Dir)
+	}
 	b.WriteString(strings.TrimRight(s.Body, "\n"))
 	b.WriteString("\n")
 
-	if files := listSkillFiles(s.Dir); len(files) > 0 {
-		b.WriteString("\n随附文件（相对 skill dir，用 skill(name, file) 读取）：\n")
-		for _, f := range files {
-			b.WriteString("  ")
-			b.WriteString(f)
-			b.WriteString("\n")
+	if s.Dir != "" {
+		if files := listSkillFiles(s.Dir); len(files) > 0 {
+			b.WriteString("\n随附文件（相对 skill dir，用 skill(name, file) 读取）：\n")
+			for _, f := range files {
+				b.WriteString("  ")
+				b.WriteString(f)
+				b.WriteString("\n")
+			}
 		}
 	}
 	text, truncated := Truncate(strings.TrimRight(b.String(), "\n"), 0, 0)
@@ -136,6 +148,9 @@ func (t *SkillTool) loadResult(s skills.Skill) Result {
 func (t *SkillTool) fileResult(s skills.Skill, file string) Result {
 	// 只允许读技能目录内的文件：技能是外部内容，不能变成任意路径读取器。
 	clean := filepath.Clean(filepath.FromSlash(file))
+	if s.Dir == "" {
+		return ErrorResult("技能 %s 是内嵌的，没有随附文件", s.Name)
+	}
 	if filepath.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
 		return ErrorResult("file 必须是技能目录内的相对路径，收到 %q", file)
 	}

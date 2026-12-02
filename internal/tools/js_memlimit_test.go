@@ -1,3 +1,5 @@
+//go:build !shellnative
+
 package tools
 
 import (

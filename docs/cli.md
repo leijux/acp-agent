@@ -340,6 +340,7 @@ echo "把 go.mod 的 Go 版本升到 1.28" \
 | `--no-mentions` | 不展开提示词里的 `@文件` / `@文件夹`（默认展开；贴邮件或含 `@` 的代码时用）。语义与预算见 [mentions.md](mentions.md) |
 | `--no-skills` | 不加载 `.agents/skills`（技能发现见 [skills.md](skills.md)） |
 | `--no-pi-skills` | 不读 Pi 私有技能目录（`<root>/.pi/skills`、`~/.pi/agent/skills`）。**默认读**：Multica 按这个布局给每个智能体下发不同技能，且同名时压过 `.agents/skills` |
+| `--no-builtin-skills` | 不加载编译进二进制的内嵌技能（当前只有 `memory` 的用法说明）。磁盘技能照常发现，也照样能压过内置版本（见 [skills.md](skills.md) §12） |
 | `--no-prompt-templates` | 接受但忽略（无 prompt 模板机制） |
 | `--list-models` | 打印 `provider  model  context  max-output` 表格后退出 |
 | `models [--json]` | 打印 `{"models":[{provider,id,selector,…}]}` 后退出 |

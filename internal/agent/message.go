@@ -19,7 +19,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"sync/atomic"
 	"time"
 )
 
@@ -44,8 +43,6 @@ type Message interface {
 	// clone 用于在分支/fork 时做浅拷贝，避免共享可变切片。
 	clone() Message
 }
-
-var clock atomic.Int64
 
 // now 返回 Unix 毫秒时间戳；测试可注入。
 var now = func() int64 { return time.Now().UnixMilli() }

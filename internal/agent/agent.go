@@ -12,6 +12,13 @@ import (
 	"github.com/leijux/acp-agent/internal/tools"
 )
 
+// RecallFunc 是一次记忆召回：query 是本次 run 的用户输入，返回要拼进
+// system prompt 的文本（空串表示没有相关记忆，不注入）。
+//
+// 由嬿主提供（cmd/acp-agent 把内部记忆库包成它）：agent 包不依赖
+// internal/memory，也不假设召回一定来自本地 SQLite。
+type RecallFunc func(ctx context.Context, query string) (string, error)
+
 // Options 配置 Agent。
 type Options struct {
 	Provider Provider
@@ -24,6 +31,13 @@ type Options struct {
 
 	// Context 控制 system prompt 组装。
 	Context ContextOptions
+
+	// AutoRecall 在新的 run 提交用户输入时调用一次，把返回的文本拼到
+	// system prompt 末尾。nil = 关闭自动召回（模型仍可主动调 memory 工具查库）。
+	//
+	// 为什么只在入口调一次：同一 run 内的多轮 tool loop 都走 buildRequest，
+	// 每轮重查会把同一段内容反复塞进上下文，也白白消耗 SQLite 查询。
+	AutoRecall RecallFunc
 
 	// MaxTurns 单次 Run 的最大轮数（含工具执行）。0（或负数）= 不限制。
 	//
@@ -155,6 +169,11 @@ type Agent struct {
 	// nudgedAt 是上次注入压缩提示时的 token 数（0 表示从未注入）。
 	// 只有上下文再长 20% 以上才重新提示，避免每轮重复刷屏。
 	nudgedAt int
+
+	// recallMu 保护本 run 的自动召回文本：RunMessages 写一次，
+	// buildRequest 读多次（每个 tool loop 轮次）。
+	recallMu   sync.Mutex
+	recallText string
 
 	// 累计统计（跨多次 Run）。由 totalMu 保护：Run 结束后写入，
 	// UI 可能在任意 goroutine 读。
@@ -428,6 +447,9 @@ func (a *Agent) RunMessages(ctx context.Context, input Message) (*RunResult, err
 		}
 		res.Messages = append(res.Messages, input)
 	}
+	// 1.5) 自动召回：本次 run 只查一次库，后续每个 tool loop 轮次复用。
+	defer a.clearAutoRecall()
+	a.prepareAutoRecall(runCtx, input)
 	a.emit.Emit(AgentStartEvent{Prompt: res.Messages})
 
 	assistantCount := 0
@@ -707,6 +729,11 @@ func appendThinking(blocks []Block, delta string) []Block {
 // buildRequest 组装模型请求：system prompt + 活动分支投影 + 工具定义。
 func (a *Agent) buildRequest() Request {
 	sys := BuildSystemPrompt(a.opts.Context)
+	// 召回文本拼在 system prompt 末尾：模型对末尾更敏感，而它属于
+	// 「本次任务的补充事实」，不该插在角色定义和工具说明中间。
+	if rec := a.currentAutoRecall(); rec != "" && !strings.Contains(sys, autoRecallMarker) {
+		sys += "\n\n" + rec
+	}
 	msgs := ProjectMessages(a.opts.Session.Messages())
 	tools := toolSpecs(a.opts.Registry)
 
@@ -720,6 +747,62 @@ func (a *Agent) buildRequest() Request {
 		ThinkingLevel: a.opts.ThinkingLevel,
 		Temperature:   a.opts.Temperature,
 	}
+}
+
+// autoRecallMaxChars 是注入的召回文本上限（按 rune 计）。
+//
+// 召回是「可能有用」的提示，不是指令：1500 字符 ≈ 1k token，比一次
+// 工具结果小一个量级，即使完全不相关也不会明显挤占预算。
+const autoRecallMaxChars = 1500
+
+// autoRecallQueryMaxChars 是作为检索词的用户输入上限：长粘贴里
+// 前 200 字符足够定下主题，再长只会拖慢检索、也容易把话题带偏。
+const autoRecallQueryMaxChars = 200
+
+// autoRecallMarker 标识注入段。宿主自己也在 prompt 里拼过同一段时不重复注入。
+const autoRecallMarker = "<memory_context>"
+
+// prepareAutoRecall 在 run 入口召回一次记忆，供本 run 的每个模型请求复用。
+//
+// 失败一律静默跳过：召回是辅助能力，查不到库、嵌入端点掉线都不该让
+// 整个 run 失败（与自动压缩的「坏了也不阻断对话」同一取舍）。
+func (a *Agent) prepareAutoRecall(ctx context.Context, input Message) {
+	if a.opts.AutoRecall == nil || input == nil {
+		return
+	}
+	query := strings.TrimSpace(TextOf(input))
+	if query == "" {
+		return
+	}
+	if r := []rune(query); len(r) > autoRecallQueryMaxChars {
+		query = string(r[:autoRecallQueryMaxChars])
+	}
+	text, err := a.opts.AutoRecall(ctx, query)
+	if err != nil {
+		return
+	}
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return
+	}
+	if r := []rune(text); len(r) > autoRecallMaxChars {
+		text = string(r[:autoRecallMaxChars]) + "\n…（召回内容已截断）"
+	}
+	a.recallMu.Lock()
+	a.recallText = text
+	a.recallMu.Unlock()
+}
+
+func (a *Agent) currentAutoRecall() string {
+	a.recallMu.Lock()
+	defer a.recallMu.Unlock()
+	return a.recallText
+}
+
+func (a *Agent) clearAutoRecall() {
+	a.recallMu.Lock()
+	a.recallText = ""
+	a.recallMu.Unlock()
 }
 
 // runTools 执行一轮里的全部工具调用。返回顺序与 calls 一致。

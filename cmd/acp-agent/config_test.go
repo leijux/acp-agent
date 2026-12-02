@@ -294,6 +294,32 @@ func TestNoPiSkillsFlag(t *testing.T) {
 	}
 }
 
+// 内嵌技能默认开；--no-builtin-skills 只关它，不影响磁盘发现。
+func TestNoBuiltinSkillsFlag(t *testing.T) {
+	f, err := parseFlags([]string{"-p", "x", "--no-builtin-skills"})
+	if err != nil {
+		t.Fatalf("parseFlags: %v", err)
+	}
+	var cfg Config
+	cfg.applyFlags(f)
+	if !cfg.NoBuiltinSkills {
+		t.Fatal("--no-builtin-skills 应置 NoBuiltinSkills")
+	}
+	if cfg.DisableSkills || cfg.NoPiSkills {
+		t.Fatal("--no-builtin-skills 不该连带关掉磁盘技能发现")
+	}
+
+	def, err := parseFlags([]string{"-p", "x"})
+	if err != nil {
+		t.Fatalf("parseFlags: %v", err)
+	}
+	var dcfg Config
+	dcfg.applyFlags(def)
+	if dcfg.NoBuiltinSkills {
+		t.Fatal("默认应加载内嵌技能")
+	}
+}
+
 // --skill 可重复，且值必须是路径（会被原样收进 SkillFiles）。
 func TestSkillFlagRepeats(t *testing.T) {
 	f, err := parseFlags([]string{
