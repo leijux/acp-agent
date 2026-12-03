@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/leijux/acp-agent/internal/proc"
@@ -257,8 +258,18 @@ func (c *Client) CallTool(ctx context.Context, name string, args map[string]any)
 }
 
 // Ping 做一次存活探测。
+//
+// 2026-07-28 协议把 ping 方法删了：SDK 对这类会话直接回 MethodNotFound
+// （“not supported in the new protocol”）。那说明链路是通的（能回一个 JSON-RPC
+// 错误就是证据），只是对方不支持这个方法，所以我们把它当成成功；其它错误
+// （超时、传输断开）照旧上报。
 func (c *Client) Ping(ctx context.Context) error {
-	return c.sess.Ping(ctx, nil)
+	err := c.sess.Ping(ctx, nil)
+	var jerr *jsonrpc.Error
+	if errors.As(err, &jerr) && jerr.Code == jsonrpc.CodeMethodNotFound {
+		return nil
+	}
+	return err
 }
 
 // Close 关闭会话并回收 stdio 子进程树。

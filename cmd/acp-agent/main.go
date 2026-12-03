@@ -540,12 +540,12 @@ type app struct {
 	subagents *tools.SubagentManager
 	// await 是当前 TUI 的等待管理器（非 TUI 模式恒为 nil）。
 	// tuiTurn 收尾时用它把 RunResult.Awaiting 交出去。
-	await    *awaitSupervisor
-	sess     *agent.Session
-	sessID   string
-	store    sessionStore
-	term     *terminal
-	started  time.Time
+	await   *awaitSupervisor
+	sess    *agent.Session
+	sessID  string
+	store   sessionStore
+	term    *terminal
+	started time.Time
 
 	// acpCur 是当前活动 ACP 会话。非 ACP 模式下恒为 nil。
 	// 子代理的授权请求靠它转给客户端（session/request_permission）。
