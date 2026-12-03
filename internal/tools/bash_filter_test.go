@@ -140,12 +140,13 @@ func TestBashFilterRealGoBuild(t *testing.T) {
 	if !strings.Contains(text, "输出已压缩：go-build") {
 		t.Fatalf("缺少压缩说明:\n%s", text)
 	}
-	d, _ := res.Details.(map[string]any)
-	path, _ := d["rawOutput"].(string)
-	if path == "" {
-		t.Fatalf("Details 缺 rawOutput: %+v", d)
+	if !strings.Contains(text, "命令原本没有输出") {
+		t.Fatalf("无输出时不该提「完整原文」那一套:\n%s", text)
 	}
-	t.Cleanup(func() { os.Remove(path) })
+	d, _ := res.Details.(map[string]any)
+	if path, _ := d["rawOutput"].(string); path != "" {
+		t.Fatalf("无输出时不该落盘: %s", path)
+	}
 }
 
 // 开关一路传到工具：没开时 bash 不该带过滤器。

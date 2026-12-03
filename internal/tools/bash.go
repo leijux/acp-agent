@@ -180,27 +180,47 @@ func (t *BashTool) Execute(ctx context.Context, a Args) (Result, error) {
 	// 没有完整原文可查的压缩就是在赌模型不需要细节。
 	if useFilter && st == 0 {
 		if filtered, ok := t.Filter.Apply(plan, out); ok {
-			if path, err := snip.Spill(out); err == nil {
-				note := fmt.Sprintf("[输出已压缩：%s，%s → %s；完整原文 %s]",
-					plan.Filter, snip.HumanBytes(len(out)), snip.HumanBytes(len(filtered)), path)
-				if truncated {
-					note += "\n[原文超过捕获上限被截断：上面的计数可能偏低]"
+			// 命令本来就没输出（go build / go vet 成功就是这样）时不落盘：
+			// 一个 0 字节的「完整原文」只会让模型去读一次空文件。
+			path := ""
+			if strings.TrimSpace(out) != "" {
+				p, err := snip.Spill(out)
+				if err != nil {
+					return Result{ // 没有完整原文可查的压缩不放心用
+						Content:   []Block{{Kind: KindText, Text: final}},
+						Truncated: cut,
+						Details:   details,
+					}, nil
 				}
-				if plan.Original != plan.Command {
-					note += fmt.Sprintf("\n[实际执行：%s]", plan.Command)
-				}
-				return Result{
-					Content:   []Block{{Kind: KindText, Text: filtered + "\n" + header + "\n" + note}},
-					Truncated: truncated,
-					Details: map[string]any{
-						"command": plan.Original, "executedCommand": plan.Command,
-						"cwd":      t.Policy.Rel(dir),
-						"exitCode": st, "durationMs": time.Since(start).Milliseconds(),
-						"filtered": plan.Filter, "rawOutput": path,
-						"truncated": truncated,
-					},
-				}, nil
+				path = p
 			}
+			note := fmt.Sprintf("[输出已压缩：%s，命令原本没有输出]", plan.Filter)
+			if path != "" {
+				note = fmt.Sprintf("[输出已压缩：%s，%s → %s；完整原文 %s]",
+					plan.Filter, snip.HumanBytes(len(out)), snip.HumanBytes(len(filtered)), path)
+			}
+			if truncated {
+				note += "\n[原文超过捕获上限被截断：上面的计数可能偏低]"
+			}
+			if plan.Original != plan.Command {
+				note += fmt.Sprintf("\n[实际执行：%s]", plan.Command)
+			}
+			res := Result{
+				Content:   []Block{{Kind: KindText, Text: filtered + "\n" + header + "\n" + note}},
+				Truncated: truncated,
+				Details: map[string]any{
+					"command": plan.Original, "executedCommand": plan.Command,
+					"cwd":      t.Policy.Rel(dir),
+					"exitCode": st, "durationMs": time.Since(start).Milliseconds(),
+					"filtered":  plan.Filter,
+					"truncated": truncated,
+				},
+			}
+			if path != "" {
+				d, _ := res.Details.(map[string]any)
+				d["rawOutput"] = path
+			}
+			return res, nil
 		}
 	}
 	return Result{
