@@ -197,6 +197,16 @@ save / mirror / noop）。订阅方（ACP 的 `compaction_update`、TUI 的「�
 只靠终态收尾，漏一条就是永久 in_progress —— 这条不变量由
 `internal/agent/compact_abort_test.go` 钉住。
 
+**部分成功算成功**：`planCompaction` 一次可能切出多段（可压区间之间有空洞时），
+每段一次摘要调用。某段失败不会回滚前面已经落下的块（历史真的变了），所以：
+
+- 至少压成一段 → 终态发 `CompactionEndEvent`，没压成的段另发一条 `ErrorEvent`，
+  `Compact` 返回 `nil` 错误。不能报 Abort/failed（客户端会以为上下文没动），
+  也不能返回错误（`agent.go` 只有在 `cerr == nil` 时才做 overflow 重试）。
+- 一段都没压成 → 才是真失败，发 `CompactionAbortEvent` 并返回错误。
+- `save` / `mirror` 失败直接停掉循环（kernel 状态已改但没落盘/投影，继续压只会
+  让两边更分叉），已压成的段照上面的规则收尾。
+
 ## 关键实现细节（踩过的坑）
 
 **`DisableAutoCompact` / `DisableContextTools` 而不是肯定式命名。** 布尔零值必须

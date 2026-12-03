@@ -9,6 +9,7 @@ package agent
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 
@@ -96,5 +97,96 @@ func TestCompactNothingToCompactLeavesNoStart(t *testing.T) {
 	}
 	if got := compactionTrail(trail()); len(got) != 0 {
 		t.Fatalf("没有可压区间时不应发任何压缩事件（会有裸 start），实际 %v", got)
+	}
+}
+
+// hasErrorEvent 报告事件流里是否有 ErrorEvent。
+func hasErrorEvent(events []Event) bool {
+	for _, ev := range events {
+		if _, ok := ev.(ErrorEvent); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// TestCompactPartialSpanFailureEmitsEnd 多段压缩里「前面的段压成了、后面的段失败」：
+// 历史确实被折叠了，终态必须是 End（而不是 Abort/failed），失败原因另发 ErrorEvent。
+//
+// 回归点：把部分成功报成 failed，客户端会以为上下文没动 —— 而实际上它已经变了，
+// 且 Compact 返回错误会连累 overflow 重试（agent.go 只在 cerr == nil 时才重发）。
+func TestCompactPartialSpanFailureEmitsEnd(t *testing.T) {
+	body := strings.Repeat("这是一段比较长的中文内容，用于撑大上下文并制造可压区间。", 8)
+	replyBody := strings.Repeat("模型回复内容。", 8)
+
+	var mu sync.Mutex
+	calls := 0
+	fn := func(req Request) (*AssistantMessage, error) {
+		if req.Purpose != PurposeSummarize {
+			return reply("x"), nil
+		}
+		mu.Lock()
+		calls++
+		n := calls
+		mu.Unlock()
+		if n >= 2 {
+			return nil, errors.New("摘要模型炸了")
+		}
+		return reply(strings.Repeat("摘要内容。", 20)), nil
+	}
+	steps := make([]any, 8)
+	for i := range steps {
+		steps[i] = fn
+	}
+	p := NewScriptedProvider(steps...)
+
+	reg := tools.NewRegistry()
+	a := newTestAgent(t, p, func(o *Options) {
+		o.Registry = reg
+		// 窗口故意开小：need = used - compactTarget 要大到「一段不够」，
+		// 否则 kernel 给的相邻区间会被合并成单段，测不到多段路径。
+		o.ContextWindow = 8_000
+	})
+	push := func(n int) {
+		for i := 0; i < n; i++ {
+			a.Push(TextMessage(body))
+			a.Push(reply(replyBody))
+		}
+	}
+	be := &contextBackend{a: a}
+	push(80)
+
+	// 先在中间压掉一段：这样后面的可压区间之间就会出现真实空洞（gap），
+	// planCompaction 才会切出 2 段。
+	st, err := be.ContextStatus(context.Background())
+	if err != nil {
+		t.Fatalf("ContextStatus: %v", err)
+	}
+	if len(st.Ranges) < 2 {
+		t.Fatalf("kernel 只给了 %d 个可压区间，无法制造多段场景", len(st.Ranges))
+	}
+	mid := st.Ranges[1]
+	if _, err := be.ContextApply(context.Background(), []tools.ContextRange{{
+		StartRef: mid.StartRef, EndRef: mid.EndRef,
+		Summary: strings.Repeat("中段摘要。", 20),
+	}}); err != nil {
+		t.Fatalf("中间压缩失败: %v", err)
+	}
+	push(40)
+
+	trail := collectEvents(a)
+	calls = 0
+	res, err := a.Compact(context.Background(), "", "threshold")
+	if err != nil {
+		t.Fatalf("部分成功不应返回错误（否则 overflow 重试会被跳过）: %v", err)
+	}
+	if res == nil || res.TokensAfter >= res.TokensBefore {
+		t.Fatalf("应报出真实的 token 收益: %+v", res)
+	}
+	if got := compactionTrail(trail()); len(got) != 2 || got[0] != "start" || got[1] != "end" {
+		t.Fatalf("终态应为 start+end（历史已变），实际 %v", got)
+	}
+	if !hasErrorEvent(trail()) {
+		t.Fatal("没压成的那一段应另发 ErrorEvent，否则用户看不到失败原因")
 	}
 }

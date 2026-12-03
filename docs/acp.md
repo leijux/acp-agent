@@ -126,6 +126,10 @@ CompactionAbortEvent → compaction_update(failed, error)         ——同一�
 - **`CompactionAbortEvent` 是“开了头但没走完”的唯一出口**：摘要模型报错、kernel 拒经、
   镜像块失败、区间已被现有块覆盖（noop）都会发它，`Phase` 说明卡在哪一步。
   没有它，那四条路径就是永久 `in_progress`。
+- **部分成功发 `completed` + `ErrorEvent`，不发 `failed`**：一次压缩可能分多段（可压
+  区间之间有空洞），前面的段落块后历史已经变了，终态只能是 `completed`；没压成的段
+  另外发一条错误提示。报 `failed` 会让客户端以为上下文没动。只有一段都没压成才发
+  `failed`。
 - **没有在飞的实体就不发 failed**：`abort` 时 `compactID` 为空则降级成 notice，
   避免客户端看到一个从未开始过的压缩；`CompactionSkipEvent`（没东西可压）同理——
   它在 Start **之前**发生，本来就没有实体。

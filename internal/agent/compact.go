@@ -427,9 +427,19 @@ func (a *Agent) Compact(ctx context.Context, instructions, reason string) (*Comp
 	// 从这行开始的**每一条**失败返回都必须发 CompactionAbortEvent：
 	// 订阅方（ACP 的 compaction_update / 界面提示）拿 Start 开头，
 	// 只有 End 或 Abort 能收尾，漏一条就是永久 in_progress。
+	//
+	// 多段压缩的例外见下面 totalCompressed > 0 的分支：已经折掉的段不回滚，
+	// 这时必须报 End（历史真的变了），失败原因另发 ErrorEvent —— 把「部分
+	// 成功」报成 Abort/failed 会让客户端以为历史没动过。
 	abort := func(phase string, err error) error {
 		a.emit.Emit(CompactionAbortEvent{Reason: reason, Phase: phase, Err: err})
 		return err
+	}
+
+	// spanFailure 是一段区间没压成的原因（phase 决定 abort 事件里的阶段）。
+	type spanFailure struct {
+		phase string
+		err   error
 	}
 
 	var (
@@ -439,7 +449,21 @@ func (a *Agent) Compact(ctx context.Context, instructions, reason string) (*Comp
 		folded          []Message
 		startRef        = plan[0].StartRef
 		endRef          = plan[0].EndRef
+		// spanFails 收集「这一段没压成」：某段失败不该抹掉已经压成功的段，
+		// 所以记下来继续下一段（各段引用互不相邻，互不影响）。
+		spanFails []spanFailure
+		// fatal 是「不能再往下走」的错误：kernel 状态已经改了，但落盘或
+		// 镜像失败，继续压只会让内存与磁盘 / 投影进一步分叉。
+		fatal      error
+		fatalPhase string
 	)
+	fail := func(phase string, r kernel.Range, err error) {
+		spanFails = append(spanFails, spanFailure{
+			phase: phase,
+			err:   fmt.Errorf("%s..%s: %w", r.StartRef, r.EndRef, err),
+		})
+	}
+
 	for _, r := range plan {
 		selected := selectRefRange(res.Messages, r.StartRef, r.EndRef)
 		if len(selected) == 0 {
@@ -447,7 +471,8 @@ func (a *Agent) Compact(ctx context.Context, instructions, reason string) (*Comp
 		}
 		summary, err := a.summarizeTranscript(ctx, transcript(selected), instructions)
 		if err != nil {
-			return nil, abort("summarize", err)
+			fail("summarize", r, err)
+			continue
 		}
 		// kernel 对摘要长度有硬下限（50 字符），过短的摘要会被整批拒绝；
 		// 这里用区间内消息的概要兵底，避免因为摘要太短而丢掉整次压缩。
@@ -459,22 +484,29 @@ func (a *Agent) Compact(ctx context.Context, instructions, reason string) (*Comp
 			Summary:  summary,
 		}})
 		if err != nil {
-			return nil, abort("apply", err)
+			fail("apply", r, err)
+			continue
 		}
 		if err := a.saveKernelState(ke); err != nil {
-			return nil, abort("save", err)
+			fatal, fatalPhase = err, "save"
+			break
 		}
 		if len(cr.Errors) > 0 {
-			return nil, abort("apply", fmt.Errorf("agent: kernel 压缩失败: %s", strings.Join(cr.Errors, "; ")))
+			fail("apply", r, fmt.Errorf("agent: kernel 压缩失败: %s", strings.Join(cr.Errors, "; ")))
+			continue
 		}
 		if cr.Noop || (cr.BlocksCreated == 0 && len(cr.Errors) == 0) {
 			// #4521：区间已被块覆盖（例如同一段被并发/重复压缩），历史没变。
 			// 后半句是防御：上游若哪天改了 noop 标记的置位点，「0 块 + 0 错误」
 			// 也不能当成压缩成功去发 CompactionEndEvent（那会写出一条 Token 不变的假事件）。
-			if totalCompressed == 0 {
-				return nil, abort("noop", fmt.Errorf("%w（区间 %s..%s 已经被现有压缩块覆盖）",
-					ErrNothingToCompact, r.StartRef, r.EndRef))
-			}
+			//
+			// 记成失败但继续下一段：别的区间可能还压得动，不能因为这一段被
+			// 覆盖就整轮放弃。
+			spanFails = append(spanFails, spanFailure{
+				phase: "noop",
+				err: fmt.Errorf("%w（区间 %s..%s 已经被现有压缩块覆盖）",
+					ErrNothingToCompact, r.StartRef, r.EndRef),
+			})
 			continue
 		}
 
@@ -485,7 +517,9 @@ func (a *Agent) Compact(ctx context.Context, instructions, reason string) (*Comp
 		}
 		mirrored, err := a.mirrorBlocks(ke, cr, tokensBefore, tokensAfter)
 		if err != nil {
-			return nil, abort("mirror", err)
+			// 块已经落了、投影却缺块：继续压只会放大不一致，就此收尾。
+			fatal, fatalPhase = err, "mirror"
+			break
 		}
 		if len(mirrored) > 0 && blockID == "" {
 			blockID = mirrored[0].BlockID
@@ -500,8 +534,16 @@ func (a *Agent) Compact(ctx context.Context, instructions, reason string) (*Comp
 			break
 		}
 	}
+
+	// 一段都没压成：这才是真正的失败，交给 abort 收尾。
 	if totalCompressed == 0 {
-		return nil, abort("noop", fmt.Errorf("%w（选中的区间都没能折叠）", ErrNothingToCompact))
+		if fatal != nil {
+			return nil, abort(fatalPhase, fatal)
+		}
+		if len(spanFails) == 0 {
+			return nil, abort("noop", fmt.Errorf("%w（选中的区间都没有可折叠的消息）", ErrNothingToCompact))
+		}
+		return nil, abort(spanFails[0].phase, firstFailure(spanFails[0].err, len(spanFails)))
 	}
 
 	// 压缩成功 → 重置提示节流、丢弃计费级读数（它描述的是压缩前的 payload）。
@@ -526,7 +568,23 @@ func (a *Agent) Compact(ctx context.Context, instructions, reason string) (*Comp
 		Summary: lastSummary, TokensBefore: tokensBefore, TokensAfter: tokensAfter,
 		CutEntryID: startRef,
 	})
+	// 有段没压成：终态仍是 End（历史确实被折叠了），失败原因另报一条
+	// ErrorEvent。ACP 的 compaction_update 只有 completed/failed 两态，
+	// 把部分成功报成 failed 会让客户端以为上下文没动。
+	if len(spanFails) > 0 {
+		a.emit.Emit(ErrorEvent{Err: fmt.Errorf("部分区间压缩失败（已折叠的区间不回滚）: %w",
+			firstFailure(spanFails[0].err, len(spanFails)))})
+	}
 	return result, nil
+}
+
+// firstFailure 在多个失败里保留第一个：%w 链要留着，调用方靠
+// errors.Is(err, ErrNothingToCompact) 区分「没东西可压」和真错。
+func firstFailure(err error, n int) error {
+	if n <= 1 {
+		return err
+	}
+	return fmt.Errorf("%w（另有 %d 段失败）", err, n-1)
 }
 
 // planCompaction 从 kernel 的推荐区间里挑出一批「合并后够用」的连续区间。
