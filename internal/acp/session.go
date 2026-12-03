@@ -391,13 +391,17 @@ func sessionPathIn(dir, id string) string {
 }
 
 // saveSessionIn 把会话写进 dir 下的 SQLite 库。
+//
+// title 取首条用户消息的首行：ACP 会话目前不会出现在 CLI 的 -r 列表里
+// （两边各是一个库），但会话库的 title 列是列表页的标题，空着就等于
+// 「将来想统一列出时还得重新解析一遍」。
 func saveSessionIn(dir, id string, sess *agent.Session) error {
 	db, err := sessiondb.Open(dir)
 	if err != nil {
 		return err
 	}
 	defer db.Close()
-	return db.SaveSession(id, dir, "", sess)
+	return db.SaveSession(id, dir, sess.Title(60), sess)
 }
 
 // loadSessionFrom 从 dir 下的库恢复会话；库里没有时尝试导入旧的
@@ -421,7 +425,7 @@ func loadSessionFrom(dir, id string) (*agent.Session, error) {
 	if derr != nil {
 		return nil, derr
 	}
-	_ = db.SaveSession(id, dir, "", s)
+	_ = db.SaveSession(id, dir, s.Title(60), s)
 	return s, nil
 }
 

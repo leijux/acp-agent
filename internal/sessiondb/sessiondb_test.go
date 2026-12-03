@@ -112,8 +112,8 @@ func TestLoadMissing(t *testing.T) {
 	if _, err := d.Load("nope"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
 	}
-	if d.Has("nope") {
-		t.Fatal("Has 对不存在的会话应返回 false")
+	if ok, err := d.Has("nope"); err != nil || ok {
+		t.Fatalf("Has 对不存在的会话应为 false: ok=%v err=%v", ok, err)
 	}
 }
 
@@ -125,7 +125,7 @@ func TestDeleteAndMeta(t *testing.T) {
 	if err := d.Delete("s1"); err != nil {
 		t.Fatal(err)
 	}
-	if d.Has("s1") {
+	if ok, _ := d.Has("s1"); ok {
 		t.Fatal("删除后 Has 应为 false")
 	}
 	// 删除不存在的会话不算错（重试友好）。
@@ -163,8 +163,8 @@ func TestReopenKeepsData(t *testing.T) {
 		t.Fatalf("重新打开: %v", err)
 	}
 	defer d2.Close()
-	if !d2.Has("s1") {
-		t.Fatal("重开后会话丢了")
+	if ok, err := d2.Has("s1"); err != nil || !ok {
+		t.Fatalf("重开后会话丢了: ok=%v err=%v", ok, err)
 	}
 	if s, err := d2.LoadSession("s1"); err != nil || len(s.Messages()) != 1 {
 		t.Fatalf("重开后读取: %v, %d 条", err, len(s.Messages()))

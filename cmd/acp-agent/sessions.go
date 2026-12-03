@@ -102,10 +102,18 @@ func (s sessionStore) newIDAt(now time.Time) string {
 	}
 	defer d.Close()
 	id := base
-	for i := 1; d.Has(id); i++ {
+	for i := 1; ; i++ {
+		taken, err := d.Has(id)
+		if err != nil {
+			// 读不出占用情况：用当前 id 写入（Save 是 upsert，不会凭空失败），
+			// 总比因为一次查询错误就分不出 id 强。
+			return id
+		}
+		if !taken {
+			return id
+		}
 		id = fmt.Sprintf("%s-%d", base, i)
 	}
-	return id
 }
 
 // save 把会话写进库（没有消息时不写：与旧的「只有真产生内容才落盘」一致）。
@@ -131,14 +139,15 @@ func (s sessionStore) load(id string) (*agent.Session, error) {
 	return d.LoadSession(id)
 }
 
-// has 报告某个 id 是否已存在。
+// has 报告某个 id 是否已存在（读失败当作不存在：这里只用于「是否可直接用」）。
 func (s sessionStore) has(id string) bool {
 	d, err := s.db()
 	if err != nil {
 		return false
 	}
 	defer d.Close()
-	return d.Has(id)
+	ok, err := d.Has(id)
+	return err == nil && ok
 }
 
 // latest 返回本项目最近更新的会话 id；本项目为空时回退旧共享目录。
@@ -201,15 +210,9 @@ func (s sessionStore) list() []sessionInfo {
 	return out
 }
 
-// sessionTitle 取会话的首条用户消息首行，作为列表页标题。
-func sessionTitle(sess *agent.Session) string {
-	for _, m := range sess.Messages() {
-		if _, ok := m.(*agent.UserMessage); ok {
-			return firstLine(agent.TextOf(m), 60)
-		}
-	}
-	return ""
-}
+// sessionTitle 取会话的首条用户消息首行，作为列表页标题（实现见
+// agent.Session.Title，与 ACP 会话库共用同一套口径）。
+func sessionTitle(sess *agent.Session) string { return sess.Title(60) }
 
 // resolveResume 把 -r 的选择器解析成一个会话 id。
 //
@@ -296,7 +299,8 @@ func importJSONLDir(d *sessiondb.DB, dir, root string) {
 		}
 		path := filepath.Join(dir, e.Name())
 		id := strings.TrimSuffix(e.Name(), ".jsonl")
-		if d.Has(id) {
+		// 查重失败就跳过这个文件（而不是当成空 id 写进去覆盖已有会话）。
+		if taken, herr := d.Has(id); herr != nil || taken {
 			continue
 		}
 		data, err := os.ReadFile(path)

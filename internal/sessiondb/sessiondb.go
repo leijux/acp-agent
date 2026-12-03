@@ -196,12 +196,15 @@ func (d *DB) LoadSession(id string) (*agent.Session, error) {
 }
 
 // Has 报告会话是否存在。
-func (d *DB) Has(id string) bool {
+//
+// 读失败必须报错而不能当作「不存在」：调用方（newIDAt 避让重名、旧文件
+// 导入前查重）拿 false 当作「这个 id 空着」，会把已有会话覆盖掉。
+func (d *DB) Has(id string) (bool, error) {
 	var n int
 	if err := d.db.QueryRow(`SELECT COUNT(1) FROM sessions WHERE id = ?`, id).Scan(&n); err != nil {
-		return false
+		return false, fmt.Errorf("sessiondb: 查 %s: %w", id, err)
 	}
-	return n > 0
+	return n > 0, nil
 }
 
 // List 返回某个工作目录下的会话，最近更新的在前。
