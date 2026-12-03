@@ -1,36 +1,58 @@
-# 上游 issue 草稿：mvdan/sh `Runner.Run` panics on Windows exit codes ≥ 256
+# 上游 issue：mvdan/sh `Runner.Run` panics on Windows exit codes ≥ 256
 
-> 用途：可直接贴到 https://github.com/mvdan/sh/issues 。仓库里留这份是为了以后
-> 复查「我们已经上报过、也自己兜住了」。复现代码见本文末尾，本机 `tmp/repro-exitstatus/`
-> 里也有一份（`tmp/` 不进仓库）。
+> **已上报**：https://github.com/mvdan/sh/issues/1481（2026-12-02，open）。
+> 仓库里留这份是为了以后复查「我们已经上报过、也自己兜住了」。
 >
-> 现状：v3.14.1 复现；本地已在 `internal/tools/shell_builtin.go` 的 `normalizeExecErr`
-> 兜住（见 docs/tools.md「退出码只有低 8 位」）。
+> **结论（2026-12-02 实测）**：最新发布版 v3.15.0（2026-12-01）仍未修。
+> `interp/handler.go:235` 的 `ExitStatus(err.ExitCode())` 与 `interp/api.go:369-371`
+> 的 `e.code = uint8(es)` 都还在，panic 断言在 `interp/api.go:1373`。
+> 实测矩阵（windows/amd64, go1.27.3，同一份 40 行程序）：
+> `cmd /c exit 256` → v3.12.0 静默 `exit status 0`；v3.13.1 / v3.14.1 / v3.15.0 均 panic。
+> 第二触发点（handler 返回 `interp.ExitStatus(0)`）在 v3.15.0 同样 panic。
+>
+> 本地已自保：`internal/tools/shell_builtin.go` 的 `normalizeExecErr`
+> （见 docs/tools.md「退出码只有低 8 位」），升级 mvdan/sh 后仍要保留。
+> 复现代码见本文末尾，本机 `tmp/repro315/` 里也有一份（`tmp/` 不进仓库）。
 
 ---
 
-**Title:** `interp`: `Runner.Run` panics when a process exits with a status that truncates to 0 (Windows 32-bit exit codes)
+> 以下是上报原文（行号按 v3.15.0）。
+
+**Title:** interp: DefaultExecHandler truncates 32-bit Windows exit codes, so `cmd /c exit 256` panics in Runner.Run
 
 ## Environment
 
-- mvdan.cc/sh/v3 v3.14.1（同时在 v3.13.1 复现；v3.12.0 不 panic，见下）
+- mvdan.cc/sh/v3 **v3.15.0** (latest release; also reproduced on v3.14.1 and v3.13.1)
 - windows/amd64, go1.27.3
 
 ## Summary
 
-On Windows, `DefaultExecHandler` converts a child's exit code with
-`ExitStatus(err.ExitCode())`, but `ExitStatus` is a `uint8` and Windows exit codes are
-32-bit. Any non-zero code that is a multiple of 256 (`256`, `512`, `0xC0000000`, …)
-truncates to `ExitStatus(0)`, which is a **non-nil error whose code is zero**. That
-violates the invariant asserted at the end of `Runner.Run` and the library panics:
+`DefaultExecHandler` converts a child's exit code with `ExitStatus(err.ExitCode())`
+(`interp/handler.go:235`), but `ExitStatus` is a `uint8` (`interp/api.go:1238`) and Windows
+exit codes are 32-bit. Any non-zero code that is a multiple of 256 (`256`, `512`,
+`0xC0000000`, …) truncates to `ExitStatus(0)`: a **non-nil error whose code is zero**.
+
+`exitStatus.fromHandlerError` (`interp/api.go:369-371`) accepts it as-is:
+
+```go
+} else if es, ok := errors.AsType[ExitStatus](err); ok {
+	e.err = err          // non-nil
+	e.code = uint8(es)   // 0
+}
+```
+
+so `Runner.Run` ends in the state its own doc comment forbids (api.go:305-309, "err holds
+the error information for a non-zero exit status code") and trips the assertion at
+`interp/api.go:1373`:
 
 ```
 panic: ended up with a non-nil exitStatus.err but a zero exitStatus.code
 ```
 
-The panic is unrecoverable in practice for a library user: it happens on the goroutine
-that called `Runner.Run`, and for programs that drive the interpreter from a worker
-goroutine (in-process shells, agents, REPLs) it takes down the whole process.
+The panic happens on the goroutine that called `Runner.Run`, so any program that shells
+out in-process (editors, agents, REPLs, CI runners) loses the whole process to a
+user-supplied `cmd /c exit 256`. Note `waitStatus` is a no-op on Windows/Plan9 (as the
+comment right above says), so *every* Windows exit goes through this truncating path.
 
 ## Minimal repro (Windows)
 
@@ -49,12 +71,14 @@ import (
 )
 
 func main() {
-	file, _ := syntax.NewParser().Parse(strings.NewReader(`cmd /c exit 256`), "")
-	r, _ := interp.New(
-		interp.StdIO(nil, os.Stdout, os.Stderr),
-		interp.Env(expand.ListEnviron(os.Environ()...)),
-	)
-	fmt.Println("run:", r.Run(context.Background(), file))
+	for _, script := range []string{`cmd /c exit 256`, `cmd /c exit 512`, `cmd /c exit 768`} {
+		file, _ := syntax.NewParser().Parse(strings.NewReader(script), "")
+		r, _ := interp.New(
+			interp.StdIO(nil, os.Stdout, os.Stderr),
+			interp.Env(expand.ListEnviron(os.Environ()...)),
+		)
+		fmt.Println(script, "=>", r.Run(context.Background(), file))
+	}
 }
 ```
 
@@ -62,74 +86,44 @@ func main() {
 panic: ended up with a non-nil exitStatus.err but a zero exitStatus.code
 goroutine 1 [running]:
 mvdan.cc/sh/v3/interp.(*Runner).Run(...)
-	mvdan.cc/sh/v3@v3.14.1/interp/api.go:1030 +0x4a5
+	mvdan.cc/sh/v3@v3.15.0/interp/api.go:1373
 main.main()
-	./main.go:30 +0x19a
 ```
 
-Any of these trigger it: `cmd /c exit 256`, `cmd /c exit 512`, `cmd /c exit 768`.
-(`cmd /c exit 300` is fine on the panic front but silently reports `44`.)
+Same 40-line program across versions, windows/amd64 go1.27.3:
 
-## Root cause
+| version | `cmd /c exit 256` | notes |
+|---|---|---|
+| v3.12.0 | `run: exit status 0` | failure reported as success |
+| v3.13.1 | panic | |
+| v3.14.1 | panic | |
+| **v3.15.0** | **panic** | latest release |
 
-1. `interp/handler.go:199` — `DefaultExecHandler`:
-
-   ```go
-   case *exec.ExitError:
-       if status, ok := err.Sys().(waitStatus); ok && status.Signaled() { … }
-       return ExitStatus(err.ExitCode())   // int -> uint8: 256 becomes 0
-   ```
-
-   `waitStatus` is a no-op on Windows/Plan9 (as the comment above it says), so every
-   Windows exit goes through this truncating conversion.
-
-2. `interp/api.go:963` — `type ExitStatus uint8`; `ExitStatus(0)` is a non-nil `error`.
-
-3. `interp/api.go:244-246` — `exitStatus.fromHandlerError` accepts it as-is:
-
-   ```go
-   } else if es, ok := errors.AsType[ExitStatus](err); ok {
-       e.err = err          // non-nil
-       e.code = uint8(es)   // 0
-   }
-   ```
-
-   which builds the state the struct comment on api.go:190 forbids
-   ("When code is zero, err must be nil").
-
-4. `interp/api.go:1026-1030` — `Runner.Run` detects the broken invariant and panics.
-
-Note the panic assertion itself is recent:
-
-| 版本 | `cmd /c exit 256` 的结果 |
-|---|---|
-| v3.12.0 | **`run: exit status 0`** —— 静默当成成功（更坏：失败被报成成功） |
-| v3.13.1 | panic（api.go:937） |
-| v3.14.1 | panic（api.go:1030） |
-
-三个版本都在跑同一个 20 行复现程序。
+`cmd /c exit 300` does not panic but silently reports `44` (plain uint8 truncation:
+wrong code, but the invariant still holds). `cmd /c exit 3` is fine.
 
 ## Second trigger (not Windows-specific)
 
-Any `ExecHandlerFunc` that returns `interp.NewExitStatus(0)` instead of `nil` hits the
-same panic — an easy mistake, since `NewExitStatus` is *documented* as the way to set a
-status and its `uint8` parameter happily accepts `0`:
+Any `ExecHandlerFunc` that returns `interp.ExitStatus(0)` instead of `nil` hits the same
+panic — an easy mistake, since the zero code is a perfectly reasonable-looking value:
 
 ```go
 r, _ := interp.New(interp.ExecHandler(func(ctx context.Context, args []string) error {
-	return interp.NewExitStatus(0) // "the command succeeded"
+	return interp.ExitStatus(0) // "the command succeeded"
 }))
-r.Run(context.Background(), file) // panic: same message
+r.Run(context.Background(), file) // panic: ended up with a non-nil exitStatus.err but a zero exitStatus.code
 ```
 
-Handler contract says "Returning a nil error means a zero exit status", so this is a
-user error — but it should not panic a whole process from inside a library.
+The handler contract says returning nil means a zero exit status, so this is caller error
+— but a library shouldn't panic the whole process over it. (For what it's worth,
+`interp.Exit(256)` returning nil is consistent with bash's modulo-256 semantics and I'm
+not counting that as a bug.)
 
 ## Suggested fix
 
 Two independent hardening points; either alone stops the panic, both are cheap.
 
-**A. Don't let a truncation turn failure into zero** (`handler.go`, `DefaultExecHandler`):
+**A. Don't let a truncation turn failure into zero** (`interp/handler.go:224-235`):
 
 ```go
 case *exec.ExitError:
@@ -139,15 +133,19 @@ case *exec.ExitError:
 		}
 		return ExitStatus(128 + status.Signal())
 	}
-	// Windows exit codes are 32-bit, ExitStatus is a POSIX 8-bit status.
-	// A non-zero code must never truncate to 0 (= success).
+	// Windows and Plan9 exit codes are full 32-bit values while ExitStatus
+	// is a POSIX 8-bit status. A non-zero code must never truncate to 0
+	// (= success, and a non-nil error with a zero code panics Runner.Run).
 	if code := uint8(err.ExitCode()); code != 0 {
 		return ExitStatus(code)
 	}
 	return ExitStatus(1)
 ```
 
-**B. Treat `ExitStatus(0)` as success** (`api.go`, `fromHandlerError`):
+On Unix this is a no-op: `WEXITSTATUS` already yields 0-255, and a zero code never
+reaches that branch for a `*exec.ExitError`.
+
+**B. Treat `ExitStatus(0)` as success** (`interp/api.go`, `fromHandlerError`):
 
 ```go
 } else if es, ok := errors.AsType[ExitStatus](err); ok {
@@ -156,19 +154,15 @@ case *exec.ExitError:
 		e.code = code
 	}
 	// ExitStatus(0) == success; leave the zero value alone instead of
-	// building a state where err != nil but code == 0.
+	// building the state that Runner.Run asserts against.
 ```
-
-(Optionally also make `NewExitStatus(0)` return `nil`, so the footgun disappears at the
-source.)
 
 ## Why it matters
 
-Windows is a first-class target for this library (`waitStatus` no-op, `LookPathDir`
-PATHEXT handling, `runScriptENOEXEC`). Every Windows program that shells out in-process
-and can run a user-supplied command — editors, agents, CI runners — is one
-`cmd /c exit 256` away from a crash, and the only workaround on the caller side is to
-replace/wrap `DefaultExecHandler` and post-process its error, which loses the original
-exit code either way.
+Windows is a first-class target here (`waitStatus` no-op, `LookPathDir` PATHEXT
+handling, `runScriptENOEXEC`). Every Windows program that runs user commands through
+this interpreter is one `cmd /c exit 256` away from a crash, and the caller-side
+workaround is bad: wrapping `DefaultExecHandler` lets you survive the panic, but the
+original exit code is already gone by then (256/512/0xC0000000 all look like success).
 
-Happy to test a patch on Windows if that helps.
+Happy to send a PR or test a patch on Windows.
