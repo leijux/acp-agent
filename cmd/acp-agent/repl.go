@@ -397,8 +397,8 @@ const replHelp = `
   /model [id]      查看或切换模型
   /tools           列出可用工具
   /cost            本次会话累计用量
-  /save [path]     保存会话
-  /session         显示会话文件路径与消息数
+  /save [path]     把会话导出成 Markdown（默认 <工作目录>/session-<id>.md）
+  /session         显示会话 id 与消息数
   /init            生成 AGENTS.md 模板
   /mouse [on|off]  开关鼠标（开着才能点折叠与拖选复制，但会抢终端原生拖选）
   /freeze          把当前内容写进终端 scrollback（之后可用终端滚动回看）
@@ -531,18 +531,11 @@ func (a *app) command(ctx context.Context, input string) (bool, error) {
 		return false, nil
 
 	case "/save":
-		id := strings.TrimSpace(arg)
-		if id == "" {
-			id = a.sessID
-		}
-		if id == "" {
-			id = a.store.newID()
-		}
-		if err := a.store.save(id, a.sess); err != nil {
+		path, err := a.exportMarkdown(arg)
+		if err != nil {
 			return false, err
 		}
-		a.sessID = id
-		a.term.printf("%s\n", a.term.paint(cDim, "已保存到 "+id))
+		a.term.printf("%s\n", a.term.paint(cDim, "已导出到 "+path))
 		return false, nil
 
 	case "/session":

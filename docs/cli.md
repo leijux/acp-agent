@@ -310,6 +310,23 @@ acp-agent --session ./x.jsonl  # 旧版文件：导入库后继续用
 `/tools`、`/cost`、`/save [path]`、`/session`、`/init`、`/mouse [on|off]`、`/freeze`、
 `/reload`、`/exit`。
 
+### `/save`：导出成 Markdown
+
+`/save` 把**当前会话**写成一份 Markdown 存档（不是存库 —— 会话每轮已经自动落库，
+这个命令是给人看的导出）：
+
+```bash
+/save                     # 写到 <工作目录>/session-<id>.md
+/save notes.md            # 相对路径按工作目录解析，没有后缀自动补 .md
+/save D:\share\会话.md     # 绝对路径原样用
+```
+
+文件首部是元信息（会话 id、导出时间、工作目录、模型、消息条数），正文按消息类型
+分节：`## 用户` / `## 助手` / `### 工具结果：<name>`（失败会标「（失败）」）/
+`### shell`（含命令与输出）/ `## 压缩摘要` / `## 分支摘要`。工具输出用代码块包，
+内容里带 ``` 时围栏会自动加长。宿主注入的内部上下文（system prompt、记忆召回、
+压缩提示）不进导出。
+
 ### 2. `-p` 模式（脚本/管道）
 
 ```bash
