@@ -45,7 +45,7 @@ Windows 为 `%AppData%\acp-agent\config.json`；`ACP_AGENT_CONFIG` 可指定其�
 | `segmenter` | `ACP_AGENT_SEGMENTER` | 中文分词器：空/`gse`（默认，自带简体词表）/ `rune`（降级）；轻量构建里只有 `rune` |
 | `segmenterExpand` | `ACP_AGENT_SEGMENTER_EXPAND` | gse 是否额外输出 CJK bigram，`on`（默认）/ `off`；关掉会丢跨词边界召回 |
 | `root` | `ACP_AGENT_ROOT` | 工具可访问范围，默认 cwd，启动时转绝对路径；`permissions=auto` 下不生效（无边界） |
-| `session` | `ACP_AGENT_SESSION` | 显式指定会话文件；不设则按项目目录自动分配（见下） |
+| `session` | `ACP_AGENT_SESSION` | 显式指定会话：会话 id 或旧版 `.jsonl` 路径；不设则按项目目录自动分配（见下） |
 | `maxTurns` | `ACP_AGENT_MAX_TURNS` | 单次 `Run` 的 assistant 轮数上限，默认 500；写 `0` / 负数（或 `--max-turns -1`）= **不限制**（与上游 Pi 一致：它的 agent loop 本来就没有轮数上限） |
 | `temperature` | `ACP_AGENT_TEMPERATURE` | 非法值静默忽略 |
 | `thinkingLevel` | `ACP_AGENT_THINKING` | `off` / `minimal` / `low` / `medium`（默认）/ `high` / `max`；DeepSeek 侧 `off`→`thinking.type=disabled`、`minimal|low`→`effort=low`、`medium|high`→`effort=high`、`max`→`effort=max`；其他端点不注入该字段 |
@@ -172,39 +172,49 @@ acp-agent --no-mcp -p "..."             # 自己不连 MCP
 本轮取消（Esc）**不会**杀掉后台子代理：那是独立的生命周期，要停就用
 `subagent_kill`（或关会话，会话关闭时统一 `KillAll`）。
 
-## 会话存储（按项目目录分区）
+## 会话存储（按项目目录分区，SQLite）
 
 会话不是平铺的：`-c` 只接**当前项目**的会话，不会把 A 项目的对话接到 B 项目上。
+
+存储已从「一会话一个 JSONL 文件」换成**一会话一行的 SQLite 库**（与上游
+billion-context 的 `sessions/index.db` 同构）：
 
 ```
 <DataDir>/sessions/
   0ecc49192a0b/                 # sha1(绝对工作目录)[:12]
     .cwd                        # 原始路径（给人看的反查表）
-    session-20261025-182627.232075700.jsonl
+    sessions.db                 # 本项目所有会话（WAL）
   7683b2fedb4a/
     .cwd
-    session-<日期-时间>.jsonl
+    sessions.db
 ```
+
+表 `sessions(id, root, title, messages, bytes, data, created_at, updated_at)`：
+`data` 是会话的 JSONL 字节流（与文件格式完全一致，`agent.Session.Encode()`），
+`title`/`messages`/`bytes` 是列表页要显示的物化列 —— 列 20 条会话不再需要
+读 20 个文件并逐个解析。
 
 - 分区键是 `root`（`--root` / `ACP_AGENT_ROOT` / 配置的 `root`，默认 cwd）的绝对路径；
   Windows 上大小写折叠，尾部斜杠会被归一。
 - 用哈希而非路径本身做目录名：Windows 路径可能超 260 字符，也避免泄漏用户名。
-- 升级前平铺在 `sessions/` 下的旧文件仍然可用：本目录没有会话时 `-c` 会回退去扫旧目录。
-- `--session <path>` 显式指定时完全绕过以上逻辑。
+- 升级兼容：老目录里的 `*.jsonl` 在第一次打开库时自动导入（导完改名为
+  `*.migrated`）；升级前平铺在 `sessions/` 下的旧文件只在本项目还没有会话时接上。
+- `--session <ref>` 显式指定时绕过上面的自动分配：`ref` 是会话 id（如
+  `session-20261203-…`）或旧版 `.jsonl` 路径（存在就当场导入库里）。
 
 ```bash
 acp-agent -c                   # 接本项目最近一次会话（交互界面与 -p 行为一致）
 acp-agent -r                   # 列出本项目会话，敲编号选一个
 acp-agent -r 2                 # 直接选第 2 条（1 = 最近）
-acp-agent -r ./x.jsonl         # 非数字 = 路径，等价 --session
-acp-agent --session ./x.jsonl  # 指定文件
+acp-agent -r session-2026…     # 非数字 = 会话 id，等价 --session
+acp-agent --session ./x.jsonl  # 旧版文件：导入库后继续用
 ```
 
 `-r` 与 `--session` 互斥（同时给报错）；给 `-r` 时 `-c` 被忽略（`-r` 更具体）。
-列表最多 20 条（最近的），每条带时间、消息数、首条提问；解析不了的会话仍会列出
-并标成「无法解析」，选中后走的是与 `--session` 同一套备份 + 新建逻辑。
+列表最多 20 条（最近的），每条带时间、消息数、首条提问（都是表的列，不用解析会话体）；
+库里的会话解不出来时就地提示并当作新会话跑，不会把整轮钉死在坏数据上。
 裸 `-r` 需要交互终端（要从 stdin 读编号），`-p` / `--acp` / `--mode rpc` 下
-只能给编号或路径。
+只能给编号或 id。
 
 ## 四个模式
 
@@ -339,7 +349,7 @@ echo "把 go.mod 的 Go 版本升到 1.28" \
 | `--thinking <level>` | 同 `--thinking` |
 | `--skill <path>` | 显式加载这几份技能（可重复；值可指 SKILL.md 或目录）。Multica MUL-8421 起就这么下发 per-agent 技能（Pi 1.x 不信任项目目录，所以不再靠 `.pi/skills` 目录发现）。**给了 `--skill` 后不再扫 `.pi/skills`**，`.agents/skills` 照旧 |
 | `--extension <file>` | 从扩展文件里的 `JSON.parse("…")` 取 MCP server，叠加到已读到的 MCP 配置上。两种形状都收：`{"mcpServers":{…}}` 与**裸 map** `{"<name>":{…}}`（Multica MUL-7812 生成的 `mcp-extension.mjs` 是后者）；脚本里有多处 `JSON.parse` 会逐个试，取第一份能用的；找不到会打一行警告。坏条目逐个跳过，不拖垮运行 |
-| `--no-session` / `--no-context-files` | 不读也不写会话文件 / 不注入 `AGENTS.md` 等上下文文件 |
+| `--no-session` / `--no-context-files` | 不读也不写会话（库） / 不注入 `AGENTS.md` 等上下文文件 |
 | `--no-mentions` | 不展开提示词里的 `@文件` / `@文件夹`（默认展开；贴邮件或含 `@` 的代码时用）。语义与预算见 [mentions.md](mentions.md) |
 | `--filter-output` | 压缩 `bash` 输出：`go test` 成功时只留 `260 passed, 0 failed`，`go build` 是 `ok (compiled)`，`git status` 用 porcelain + 状态计数。**只在退出码 0 时压缩**（失败给原文），原文落临时文件并给出路径。默认关：它可能改变实际执行的命令（`go test` → `go test -json`）。实现、白名单与坑见 [tools.md](tools.md) |
 | `--no-skills` | 不加载 `.agents/skills`（技能发现见 [skills.md](skills.md)） |

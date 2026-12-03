@@ -108,8 +108,8 @@ func normalizeSessionRoot(cwd, fallback string) string {
 }
 
 // acpSessionDir 是 ACP 会话的持久化目录：按工作目录分区，并且和 CLI 的
-// session-*.jsonl 隔开放 —— 否则 -c（继续最近一次）会把 ACP 会话当成
-// 「最近一次」接着聊，那是两份不同的历史格式。
+// 会话库隔开放 —— 否则 -c（继续最近一次）会把 ACP 会话当成「最近一次」
+// 接着聊，那是两份不同的历史。两边各是一个 SQLite 库（sessions.db）。
 func acpSessionDir(root string) string {
 	return filepath.Join(newSessionStore(root).dir(), "acp")
 }

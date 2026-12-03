@@ -109,9 +109,9 @@ func (a *app) tuiRepl(ctx context.Context, cont bool) error {
 		"模型 %s/%s  上下文 %d  权限 %s  工作目录 %s",
 		a.agent.Model().Provider, a.agent.Model().ID,
 		a.agent.Model().ContextWindow, a.cfg.Permissions, a.cfg.Root)))
-	// 会话路径早点显示：-c 接错项目时一眼能看出来。
+	// 会话 id 早点显示：-c 接错项目时一眼能看出来。
 	a.term.printf("%s\n", a.term.paint(cDim, fmt.Sprintf("会话 %s（%d 条消息）",
-		a.sessPath, len(a.sess.Messages()))))
+		a.sessID, len(a.sess.Messages()))))
 	a.term.printf("%s\n\n", a.term.paint(cDim, "输入 /help 查看命令，Ctrl-D 退出"))
 
 	// 接着走旧会话时把历史画出来（必须在 Run 之前：消息先排队）。
@@ -393,18 +393,18 @@ func (a *app) headerLine() string {
 		a.term.paint(cDim, a.cfg.Root))
 }
 
-// ensureSession 处理 -c 续接与本次会话文件路径的分配。
+// ensureSession 处理 -c 续接与本次会话 id 的分配。
 func (a *app) ensureSession(cont bool) {
-	if cont && a.sessPath == "" {
-		if p := a.store.latest(); p != "" {
-			if s, err := agent.LoadSession(p); err == nil {
+	if cont && a.sessID == "" {
+		if id := a.store.latest(); id != "" {
+			if s, err := a.store.load(id); err == nil {
 				a.sess = s
-				a.sessPath = p
+				a.sessID = id
 				a.agent.SetSession(s)
 			}
 		}
 	}
-	if a.sessPath == "" {
-		a.sessPath = a.store.newPath()
+	if a.sessID == "" {
+		a.sessID = a.store.newID()
 	}
 }

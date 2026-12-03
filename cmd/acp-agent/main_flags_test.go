@@ -92,18 +92,15 @@ func TestSaveSession_AllocatesPathOnFirstSave(t *testing.T) {
 	}
 	a := &app{sess: sess, store: newSessionStore(root)}
 
-	// 之前 sessPath=="" 时直接 return：-p 模式中途被 kill 就丢历史。
+	// 之前会话 id 为空时直接 return：-p 模式中途被 kill 就丢历史。
 	a.saveSession()
 
-	if a.sessPath == "" {
-		t.Fatal("sessPath 应被分配")
+	if a.sessID == "" {
+		t.Fatal("sessID 应被分配")
 	}
-	if _, err := os.Stat(a.sessPath); err != nil {
-		t.Fatalf("会话文件未落盘: %v", err)
-	}
-	loaded, err := agent.LoadSession(a.sessPath)
+	loaded, err := a.store.load(a.sessID)
 	if err != nil {
-		t.Fatalf("加载会话失败: %v", err)
+		t.Fatalf("从库加载会话失败: %v", err)
 	}
 	if n := len(loaded.Messages()); n != 1 {
 		t.Errorf("落盘消息数 %d，期望 1", n)
@@ -117,8 +114,8 @@ func TestSaveSession_EmptySessionWritesNothing(t *testing.T) {
 
 	a.saveSession()
 
-	if a.sessPath != "" {
-		t.Errorf("空会话不应分配路径，得到 %q", a.sessPath)
+	if a.sessID != "" {
+		t.Errorf("空会话不应分配 id，得到 %q", a.sessID)
 	}
 	entries, _ := os.ReadDir(filepath.Join(dataDir, "sessions"))
 	if len(entries) != 0 {

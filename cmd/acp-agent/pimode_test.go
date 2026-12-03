@@ -615,8 +615,8 @@ func TestJSONModeEndToEnd(t *testing.T) {
 		t.Errorf("最终结果不该再写进人读通道: %q", human.String())
 	}
 
-	// 5) 会话写回调用方给的路径，下一次运行能恢复。
-	loaded, err := agent.LoadSession(sessPath)
+	// 5) 会话写回本项目的会话库，下一次运行能恢复。
+	loaded, err := a.store.load(a.sessID)
 	if err != nil {
 		t.Fatalf("加载会话失败: %v", err)
 	}
@@ -832,8 +832,8 @@ func TestSaveSession_NoSessionWritesNothing(t *testing.T) {
 
 	a.saveSession()
 
-	if a.sessPath != "" {
-		t.Errorf("--no-session 不应分配会话路径，得到 %q", a.sessPath)
+	if a.sessID != "" {
+		t.Errorf("--no-session 不应分配会话 id，得到 %q", a.sessID)
 	}
 	entries, _ := os.ReadDir(filepath.Join(dataDir, "sessions"))
 	if len(entries) != 0 {
@@ -917,16 +917,17 @@ func TestErrBrokenPipe(t *testing.T) {
 	}
 }
 
-// TestLoadOrResetSession_MissingFileKeepsPath：编排列器冷启动传的路径可能不存在，
-// 但必须原样留着（Save 会创建，下一轮靠它 resume）。
+// TestLoadOrResetSession_MissingFileKeepsID：编排列器冷启动传的 .jsonl 可能不存在，
+// 依然要定下一个稳定的会话 id（Save 时写进库，下一轮靠它 resume）。
 func TestLoadOrResetSession_MissingFileKeepsPath(t *testing.T) {
+	useTempData(t)
 	path := filepath.Join(t.TempDir(), "transcript.jsonl")
-	sess, gotPath, err := loadOrNewSession(Config{Session: path}, false)
+	sess, gotID, err := loadOrNewSession(Config{Session: path}, false)
 	if err != nil {
 		t.Fatalf("不应报错: %v", err)
 	}
-	if gotPath != path {
-		t.Errorf("路径应保留，得到 %q", gotPath)
+	if gotID != "transcript" {
+		t.Errorf("会话 id 应稳定为 transcript，得到 %q", gotID)
 	}
 	if len(sess.Messages()) != 0 {
 		t.Errorf("应是空会话，得到 %d 条消息", len(sess.Messages()))
@@ -935,29 +936,31 @@ func TestLoadOrResetSession_MissingFileKeepsPath(t *testing.T) {
 
 // TestLoadOrResetSession_EmptyFileIsFresh：冷启动时文件已经建好但为空。
 func TestLoadOrResetSession_EmptyFileIsFresh(t *testing.T) {
+	useTempData(t)
 	path := filepath.Join(t.TempDir(), "transcript.jsonl")
 	if err := os.WriteFile(path, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, gotPath, err := loadOrNewSession(Config{Session: path}, false); err != nil || gotPath != path {
-		t.Fatalf("空文件应当当新会话：path=%q err=%v", gotPath, err)
+	if _, gotID, err := loadOrNewSession(Config{Session: path}, false); err != nil || gotID != "transcript" {
+		t.Fatalf("空文件应当当新会话：id=%q err=%v", gotID, err)
 	}
 }
 
 // TestLoadOrResetSession_CorruptFileBackedUp：坏文件不能再把整轮钉死。
 func TestLoadOrResetSession_CorruptFileBackedUp(t *testing.T) {
+	useTempData(t)
 	dir := t.TempDir()
 	path := filepath.Join(dir, "transcript.jsonl")
 	if err := os.WriteFile(path, []byte("this is not jsonl\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	sess, gotPath, err := loadOrNewSession(Config{Session: path}, false)
+	sess, gotID, err := loadOrNewSession(Config{Session: path}, false)
 	if err != nil {
 		t.Fatalf("坏文件不应导致失败: %v", err)
 	}
-	if gotPath != path {
-		t.Errorf("应继续用原路径（下一轮还要 resume），得到 %q", gotPath)
+	if gotID != "transcript" {
+		t.Errorf("应继续用原 id（下一轮还要 resume），得到 %q", gotID)
 	}
 	if len(sess.Messages()) != 0 {
 		t.Errorf("应是空会话，得到 %d 条", len(sess.Messages()))
@@ -976,13 +979,14 @@ func TestLoadOrResetSession_CorruptFileBackedUp(t *testing.T) {
 
 // TestLoadOrResetSession_DirectoryPicksNewPath：--session 指到目录时不能用。
 func TestLoadOrResetSession_DirectoryPicksNewPath(t *testing.T) {
+	useTempData(t)
 	dir := t.TempDir()
-	sess, gotPath, err := loadOrNewSession(Config{Session: dir}, false)
+	sess, gotID, err := loadOrNewSession(Config{Session: dir}, false)
 	if err != nil {
 		t.Fatalf("不应报错: %v", err)
 	}
-	if gotPath != "" {
-		t.Errorf("目录不能当会话文件，应自动分配，得到 %q", gotPath)
+	if gotID != "" {
+		t.Errorf("目录不能当会话，应自动分配 id，得到 %q", gotID)
 	}
 	if len(sess.Messages()) != 0 {
 		t.Errorf("应是空会话，得到 %d 条", len(sess.Messages()))

@@ -439,12 +439,12 @@ func (a *app) command(ctx context.Context, input string) (bool, error) {
 		a.saveSession()
 		s := agent.NewSession()
 		a.sess = s
-		a.sessPath = a.store.newPath()
+		a.sessID = a.store.newID()
 		a.agent.SetSession(s)
 		if a.ui != nil {
 			a.ui.Reset() // 视图跟着清空，否则旧对话还挂在屏上
 		}
-		a.term.printf("%s\n", a.term.paint(cDim, "已开始新会话 "+a.sessPath))
+		a.term.printf("%s\n", a.term.paint(cDim, "已开始新会话 "+a.sessID))
 		return false, nil
 
 	case "/compact":
@@ -531,24 +531,24 @@ func (a *app) command(ctx context.Context, input string) (bool, error) {
 		return false, nil
 
 	case "/save":
-		path := arg
-		if path == "" {
-			path = a.sessPath
+		id := strings.TrimSpace(arg)
+		if id == "" {
+			id = a.sessID
 		}
-		if path == "" {
-			path = a.store.newPath()
+		if id == "" {
+			id = a.store.newID()
 		}
-		if err := a.sess.Save(path); err != nil {
+		if err := a.store.save(id, a.sess); err != nil {
 			return false, err
 		}
-		a.sessPath = path
-		a.term.printf("%s\n", a.term.paint(cDim, "已保存到 "+path))
+		a.sessID = id
+		a.term.printf("%s\n", a.term.paint(cDim, "已保存到 "+id))
 		return false, nil
 
 	case "/session":
 		a.term.printf("%s\n", a.term.paint(cDim, fmt.Sprintf(
-			"文件 %s\n消息 %d 条  leaf=%s",
-			a.sessPath, len(a.sess.Messages()), a.sess.LeafID())))
+			"会话 %s\n消息 %d 条  leaf=%s",
+			a.sessID, len(a.sess.Messages()), a.sess.LeafID())))
 		return false, nil
 
 	case "/init":

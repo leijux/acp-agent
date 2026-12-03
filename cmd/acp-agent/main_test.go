@@ -135,13 +135,13 @@ func TestEndToEnd_ToolLoop(t *testing.T) {
 		t.Errorf("工具结果未包含文件内容: %q", toolText)
 	}
 
-	// 会话已落盘且可恢复
-	if _, err := os.Stat(cfg.Session); err != nil {
-		t.Fatalf("会话文件未保存: %v", err)
+	// 会话已落盘且可恢复（存储已换成 SQLite：一行一个会话，不再是 .jsonl 文件）
+	if a.sessID == "" {
+		t.Fatal("会话 id 未分配")
 	}
-	loaded, err := agent.LoadSession(cfg.Session)
+	loaded, err := a.store.load(a.sessID)
 	if err != nil {
-		t.Fatalf("LoadSession: %v", err)
+		t.Fatalf("从会话库恢复: %v", err)
 	}
 	if len(loaded.Messages()) != len(msgs) {
 		t.Errorf("恢复的消息数 = %d, want %d", len(loaded.Messages()), len(msgs))

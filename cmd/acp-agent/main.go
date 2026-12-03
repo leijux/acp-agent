@@ -389,11 +389,11 @@ func run() error {
 		if cfg.Session != "" {
 			return errors.New("参数冲突：--session 已指定会话文件，与 -r 二选一")
 		}
-		path, err := resolveResume(f.resume, newSessionStore(cfg.Root), resumePicker(f, cfg), os.Stderr)
+		id, err := resolveResume(f.resume, newSessionStore(cfg.Root), resumePicker(f, cfg), os.Stderr)
 		if err != nil {
 			return err
 		}
-		cfg.Session = path // 空 = 用户取消 / 没有历史 → 新会话
+		cfg.Session = id // 空 = 用户取消 / 没有历史 → 新会话
 	}
 
 	in := bufio.NewReader(os.Stdin)
@@ -542,7 +542,7 @@ type app struct {
 	// tuiTurn 收尾时用它把 RunResult.Awaiting 交出去。
 	await    *awaitSupervisor
 	sess     *agent.Session
-	sessPath string
+	sessID   string
 	store    sessionStore
 	term     *terminal
 	started  time.Time
@@ -670,7 +670,7 @@ func newApp(ctx context.Context, cfg Config, prov agent.Provider, model agent.Mo
 	// 每次弹确认只会碍事。需要人工介入时用 /compact 或关掉主动模式。
 	exec := tools.NewExecutor(guarded, 8)
 
-	sess, sessPath, err := loadOrNewSession(cfg, cont)
+	sess, sessID, err := loadOrNewSession(cfg, cont)
 	if err != nil {
 		return nil, err
 	}
@@ -724,7 +724,7 @@ func newApp(ctx context.Context, cfg Config, prov agent.Provider, model agent.Mo
 		bash:      bashMgr,
 		subagents: tools.Subagents(reg),
 		sess:      sess,
-		sessPath:  sessPath,
+		sessID:    sessID,
 		store:     newSessionStore(cfg.Root),
 		term:      term,
 		started:   time.Now(),
@@ -746,53 +746,75 @@ func newApp(ctx context.Context, cfg Config, prov agent.Provider, model agent.Mo
 func (a *app) eventStreamErr() error { return a.jsonSink.Err() }
 
 // loadOrNewSession 决定本次启动用哪个会话：
-//   - 显式指定的文件（--session）优先；
-//   - `-c` 接着本项目目录下最近一次的会话（REPL 与 -p 行为一致）；
+//   - 显式指定的会话（--session：id 或旧版 JSONL 路径）优先；
+//   - `-c` 接着本项目最近一次的会话（REPL 与 -p 行为一致）；
 //   - 否则新建一个空会话，真正落盘要等到有消息时（见 app.close）。
 func loadOrNewSession(cfg Config, cont bool) (*agent.Session, string, error) {
+	store := newSessionStore(cfg.Root)
 	if cfg.Session != "" {
-		return loadOrResetSession(cfg.Session)
+		return loadOrResetSession(store, cfg.Session)
 	}
 	if cont {
-		if p := newSessionStore(cfg.Root).latest(); p != "" {
-			if s, err := agent.LoadSession(p); err == nil {
-				return s, p, nil
+		if id := store.latest(); id != "" {
+			if s, err := store.load(id); err == nil {
+				return s, id, nil
 			}
 		}
 	}
 	return agent.NewSession(), "", nil
 }
 
-// loadOrResetSession 加载调用方指定的会话文件，把「文件坏了」降级成新会话。
+// loadOrResetSession 加载调用方指定的会话，把「数据坏了」降级成新会话。
 //
-// 编排列器每一轮都会把同一个路径拿回来。以前 LoadSession 一报错就让整个进程
-// 起不来（exit 1），那个任务就永久钉死在这个坏文件上了；现在改为：备份坏文件、
-// 当新会话跑、结果写回同一路径，下一轮又能 resume。
-func loadOrResetSession(path string) (*agent.Session, string, error) {
-	info, err := os.Stat(path)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			// 文件不存在是正常的：Save 会创建它。
-			return agent.NewSession(), path, nil
+// 编排列器每一轮都会把同一个引用拿回来。以前 LoadSession 一报错就让整个进程
+// 起不来（exit 1），那个任务就永久钉死在这个坏文件上了；现在改为：备份坏数据、
+// 当新会话跑、结果写回同一个 id，下一轮又能 resume。
+//
+// ref 有两种形态：
+//   - 以 .jsonl 结尾：旧用法（一个会话一个文件）。文件在就当场导入库里，
+//     之后以「文件名去掉后缀」作 id —— 迁移路径，不丢历史。
+//   - 其他：会话 id。库里没有就当作新会话（写回同一个 id）。
+func loadOrResetSession(store sessionStore, ref string) (*agent.Session, string, error) {
+	if strings.HasSuffix(ref, ".jsonl") {
+		id := strings.TrimSuffix(filepath.Base(ref), ".jsonl")
+		info, err := os.Stat(ref)
+		switch {
+		case err == nil && !info.IsDir():
+			s, lerr := agent.LoadSession(ref)
+			if lerr == nil {
+				// 导入失败不阻断：本次照旧能跑，下一轮再从文件导入。
+				_ = store.save(id, s)
+				return s, id, nil
+			}
+			backup := fmt.Sprintf("%s.corrupt-%d", ref, time.Now().Unix())
+			if rerr := os.Rename(ref, backup); rerr == nil {
+				fmt.Fprintf(os.Stderr, "警告: 会话文件 %s 无法解析（%v），已备份为 %s，本次用新会话\n", ref, lerr, backup)
+			} else {
+				fmt.Fprintf(os.Stderr, "警告: 会话文件 %s 无法解析（%v），备份失败（%v），本次用新会话\n", ref, lerr, rerr)
+			}
+			return agent.NewSession(), id, nil
+		case err != nil && !errors.Is(err, os.ErrNotExist):
+			fmt.Fprintf(os.Stderr, "警告: 访问会话文件 %s 失败（%v），本次自动分配会话\n", ref, err)
+			return agent.NewSession(), "", nil
 		}
-		fmt.Fprintf(os.Stderr, "警告: 访问会话文件 %s 失败（%v），本次自动分配会话文件\n", path, err)
+		// 文件还不存在：用文件名当 id 新建（Save 时写进库）。
+		return agent.NewSession(), id, nil
+	}
+
+	if store.has(ref) {
+		s, lerr := store.load(ref)
+		if lerr == nil {
+			return s, ref, nil
+		}
+		fmt.Fprintf(os.Stderr, "警告: 会话 %s 无法解析（%v），本次用新会话\n", ref, lerr)
+		return agent.NewSession(), ref, nil
+	}
+	// 不存在的路径看着像目录：不能当 id 用（写进去只会变成一个叫路径的会话）。
+	if info, err := os.Stat(ref); err == nil && info.IsDir() {
+		fmt.Fprintf(os.Stderr, "警告: --session %s 是个目录，本次自动分配会话 id\n", ref)
 		return agent.NewSession(), "", nil
 	}
-	if info.IsDir() {
-		fmt.Fprintf(os.Stderr, "警告: --session %s 是个目录，本次自动分配会话文件\n", path)
-		return agent.NewSession(), "", nil
-	}
-	s, err := agent.LoadSession(path)
-	if err == nil {
-		return s, path, nil
-	}
-	backup := fmt.Sprintf("%s.corrupt-%d", path, time.Now().Unix())
-	if rerr := os.Rename(path, backup); rerr == nil {
-		fmt.Fprintf(os.Stderr, "警告: 会话文件 %s 无法解析（%v），已备份为 %s，本次用新会话\n", path, err, backup)
-	} else {
-		fmt.Fprintf(os.Stderr, "警告: 会话文件 %s 无法解析（%v），备份失败（%v），本次用新会话并在结束时覆盖它\n", path, err, rerr)
-	}
-	return agent.NewSession(), path, nil
+	return agent.NewSession(), ref, nil
 }
 
 func (a *app) close() {
@@ -802,8 +824,8 @@ func (a *app) close() {
 }
 
 // saveSession 在每轮之后落盘，保证异常退出不丢历史。
-// 之前 sessPath 为空时直接 return，导致 -p 模式只有在进程正常退出时
-// （close 里才分配路径）才写盘，中途被 kill 就丢历史。
+// 之前会话为空时直接 return，导致 -p 模式只有在进程正常退出时
+// （close 里才分配 id）才写盘，中途被 kill 就丢历史。
 func (a *app) saveSession() {
 	if a.cfg.NoSession {
 		return
@@ -811,10 +833,10 @@ func (a *app) saveSession() {
 	if len(a.sess.Messages()) == 0 {
 		return
 	}
-	if a.sessPath == "" {
-		a.sessPath = a.store.newPath()
+	if a.sessID == "" {
+		a.sessID = a.store.newID()
 	}
-	if err := a.sess.Save(a.sessPath); err != nil {
+	if err := a.store.save(a.sessID, a.sess); err != nil {
 		fmt.Fprintf(os.Stderr, "警告: 保存会话失败: %v\n", err)
 	}
 }
@@ -823,13 +845,13 @@ func (a *app) saveSession() {
 // 以前找不到历史会话时是静默新建，看起来就像「-c 没生效」。
 func (a *app) reportContinue() {
 	switch n := len(a.sess.Messages()); {
-	case a.sessPath == "":
+	case a.sessID == "":
 		a.term.logf("%s\n", a.term.paint(cDim, "没有可继续的历史会话，已新建"))
 	case n == 0:
-		a.term.logf("%s\n", a.term.paint(cDim, "继续会话 "+a.sessPath+"（空）"))
+		a.term.logf("%s\n", a.term.paint(cDim, "继续会话 "+a.sessID+"（空）"))
 	default:
 		a.term.logf("%s\n", a.term.paint(cDim,
-			fmt.Sprintf("继续会话 %s（%d 条消息）", a.sessPath, n)))
+			fmt.Sprintf("继续会话 %s（%d 条消息）", a.sessID, n)))
 	}
 }
 

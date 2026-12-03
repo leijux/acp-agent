@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -412,8 +413,11 @@ type messageDisk struct {
 	Body json.RawMessage `json:"body"`
 }
 
-// Save 把会话树写成 JSONL（每行一个 entry）。写入是原子的：先写临时文件再 rename。
-func (s *Session) Save(path string) error {
+// Encode 把会话树编码成 JSONL 字节流（每行一个 entry，末尾是 leaf 与 kernel_state）。
+//
+// 这是唯一的会话序列化格式：落到文件是 JSONL，落到 SQLite 就是这一串字节
+// （见 internal/sessiondb），两边共用同一个解码器，不会出现两份真相。
+func (s *Session) Encode() ([]byte, error) {
 	s.mu.Lock()
 	entries := append([]*Entry(nil), s.entries...)
 	leaf := ""
@@ -423,15 +427,8 @@ func (s *Session) Save(path string) error {
 	kernelState := append([]byte(nil), s.kernelState...)
 	s.mu.Unlock()
 
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	tmp := path + ".tmp"
-	f, err := os.Create(tmp)
-	if err != nil {
-		return err
-	}
-	w := bufio.NewWriter(f)
+	var buf bytes.Buffer
+	w := bufio.NewWriter(&buf)
 	for _, e := range entries {
 		d := entryDisk{
 			Type: string(e.Type), ID: e.ID, ParentID: e.ParentID, Timestamp: e.Timestamp,
@@ -442,19 +439,16 @@ func (s *Session) Save(path string) error {
 		if e.Message != nil {
 			raw, err := marshalMessage(e.Message)
 			if err != nil {
-				f.Close()
-				return err
+				return nil, err
 			}
 			d.Message = raw
 		}
 		line, err := json.Marshal(d)
 		if err != nil {
-			f.Close()
-			return err
+			return nil, err
 		}
 		if _, err := w.Write(append(line, '\n')); err != nil {
-			f.Close()
-			return err
+			return nil, err
 		}
 	}
 	// 最后一行记录 leaf，方便恢复活动分支。
@@ -470,25 +464,43 @@ func (s *Session) Save(path string) error {
 		}
 	}
 	if err := w.Flush(); err != nil {
-		f.Close()
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// Save 把会话写成 JSONL 文件（原子：先写临时文件再 rename）。
+//
+// CLI 的主存储已经换成 SQLite（internal/sessiondb）；这个入口保留给
+// 「按路径导出/读入单个会话」和测试用。
+func (s *Session) Save(path string) error {
+	data, err := s.Encode()
+	if err != nil {
 		return err
 	}
-	if err := f.Close(); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o644); err != nil {
 		return err
 	}
 	return os.Rename(tmp, path)
 }
 
-// LoadSession 读取 JSONL 会话。
+// LoadSession 读取 JSONL 会话文件。
 func LoadSession(path string) (*Session, error) {
-	f, err := os.Open(path)
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	return DecodeSession(data)
+}
 
+// DecodeSession 从 JSONL 字节流恢复会话（与 Encode 对称）。
+func DecodeSession(data []byte) (*Session, error) {
 	s := NewSession()
-	sc := bufio.NewScanner(f)
+	sc := bufio.NewScanner(bytes.NewReader(data))
 	sc.Buffer(make([]byte, 0, 64*1024), 32*1024*1024)
 	for sc.Scan() {
 		line := sc.Bytes()

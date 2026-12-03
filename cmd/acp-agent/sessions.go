@@ -16,20 +16,26 @@ import (
 	"time"
 
 	"github.com/leijux/acp-agent/internal/agent"
+	"github.com/leijux/acp-agent/internal/sessiondb"
 )
 
-// sessionStore 把会话文件按工作目录分区存放。
+// sessionStore 把会话按工作目录分区存进 SQLite。
 //
-// 为什么要分区：会话里全是「在这个项目里干了什么」的上下文，混在一个平铺目录里，
+// 为什么要分区：会话里全是「在这个项目里干了什么」的上下文，混在一个库里，
 // `-c`（继续最近一次）会把 A 项目的对话接到 B 项目的请求上。
 //
-// 布局：
+// 布局（与上游 billion-context 的 sessions/index.db 同构）：
 //
 //	<DataDir>/sessions/<sha1(root)[:12]>/.cwd          # 原始路径，方便人肉排查
-//	<DataDir>/sessions/<sha1(root)[:12]>/session-*.jsonl
+//	<DataDir>/sessions/<sha1(root)[:12]>/sessions.db   # 一会话一行
 //
-// 升级前的平铺文件（<DataDir>/sessions/session-*.jsonl）会在本目录没有会话时
-// 作为回退来源，保证老用户 -c 仍能接上。
+// 换存储前是「一会话一个 JSONL 文件」：列 20 条会话要 ReadDir + 逐个 stat +
+// 逐个解析，写一个会话要 open/write/rename 且没有跨进程保护。现在列表是一条
+// 走索引的查询（标题/条数/大小都是列），写入是一次带 busy_timeout 的 upsert。
+//
+// 升级兼容：老目录里的 *.jsonl 会在第一次打开时导入（导入后改名为
+// *.migrated，不重复解析），共享目录（升级前平铺的 sessions/*.jsonl）只在
+// 本项目还没有任何会话时接上 —— 与换存储之前的回退语义一致。
 type sessionStore struct {
 	root string // 已绝对化的工作目录
 }
@@ -55,90 +61,117 @@ func (s sessionStore) key() string {
 // legacyDir 是升级前的共享会话目录。
 func legacyDir() string { return filepath.Join(DataDir(), "sessions") }
 
-// dir 返回本项目专属的会话目录。
+// dir 返回本项目专属的会话目录（库文件所在目录）。
 func (s sessionStore) dir() string { return filepath.Join(legacyDir(), s.key()) }
 
-// newPath 分配一个新的会话文件路径，并确保目录与 .cwd 标记存在。
-func (s sessionStore) newPath() string { return s.newPathAt(time.Now()) }
-
-// newPathAt 是同 newPath，但时间由调用方给（测试用）。
+// db 打开（必要时创建）本项目的会话库，并完成一次性迁移。
 //
-// 时间戳后重名不是理论风险：Windows 的时钟粒度可能让连续两次调用拿到**同一个**
-// 纳秒值，于是第二个会话直接覆盖第一个（真机现象：两个会话只列得出 1 条，
-// 读 `-r 2` 报「超出范围」）。重名就加序号，不覆盖任何已经存在的会话。
-func (s sessionStore) newPathAt(now time.Time) string {
+// 每次调用都打开一个新句柄：会话操作是低频的（一轮对话一次），
+// 常驻一个 *sql.DB 只会让退出路径更难收尾。WAL 下并发打开是安全的。
+func (s sessionStore) db() (*sessiondb.DB, error) {
 	dir := s.dir()
-	_ = os.MkdirAll(dir, 0o755)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
 	// 记录原始路径，纯给人看：反查哈希目录属于哪个项目。
 	cwdFile := filepath.Join(dir, ".cwd")
 	if _, err := os.Stat(cwdFile); err != nil {
 		_ = os.WriteFile(cwdFile, []byte(s.root+"\n"), 0o644)
 	}
+	d, err := sessiondb.Open(dir)
+	if err != nil {
+		return nil, err
+	}
+	s.importLegacy(d)
+	return d, nil
+}
+
+// newID 分配一个新的会话 id。
+func (s sessionStore) newID() string { return s.newIDAt(time.Now()) }
+
+// newIDAt 是同 newID，但时间由调用方给（测试用）。
+//
+// 时间戳重复不是理论风险：Windows 的时钟粒度可能让连续两次调用拿到**同一个**
+// 纳秒值，于是第二个会话覆盖第一个（真机现象：两个会话只列得出 1 条，
+// 读 `-r 2` 报「超出范围」）。撞了就加序号，不覆盖任何已存在的会话。
+func (s sessionStore) newIDAt(now time.Time) string {
 	base := "session-" + now.Format("20060102-150405.000000000")
-	path := filepath.Join(dir, base+".jsonl")
-	for i := 1; ; i++ {
-		if _, err := os.Stat(path); os.IsNotExist(err) {
-			return path
-		}
-		path = filepath.Join(dir, fmt.Sprintf("%s-%d.jsonl", base, i))
+	d, err := s.db()
+	if err != nil {
+		return base
 	}
+	defer d.Close()
+	id := base
+	for i := 1; d.Has(id); i++ {
+		id = fmt.Sprintf("%s-%d", base, i)
+	}
+	return id
 }
 
-// latest 找本项目最近修改的会话文件；本目录为空时回退到旧共享目录。
+// save 把会话写进库（没有消息时不写：与旧的「只有真产生内容才落盘」一致）。
+func (s sessionStore) save(id string, sess *agent.Session) error {
+	if id == "" {
+		return errors.New("sessionStore: 空会话 id")
+	}
+	d, err := s.db()
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	return d.SaveSession(id, s.root, sessionTitle(sess), sess)
+}
+
+// load 从库里读出会话。
+func (s sessionStore) load(id string) (*agent.Session, error) {
+	d, err := s.db()
+	if err != nil {
+		return nil, err
+	}
+	defer d.Close()
+	return d.LoadSession(id)
+}
+
+// has 报告某个 id 是否已存在。
+func (s sessionStore) has(id string) bool {
+	d, err := s.db()
+	if err != nil {
+		return false
+	}
+	defer d.Close()
+	return d.Has(id)
+}
+
+// latest 返回本项目最近更新的会话 id；本项目为空时回退旧共享目录。
 func (s sessionStore) latest() string {
-	if p := latestIn(s.dir()); p != "" {
-		return p
-	}
-	return latestIn(legacyDir())
-}
-
-// latestIn 返回 dir 下（不含子目录）最近修改的 .jsonl 文件。
-func latestIn(dir string) string {
-	entries, err := os.ReadDir(dir)
+	d, err := s.db()
 	if err != nil {
 		return ""
 	}
-	var best string
-	var bestTime time.Time
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".jsonl") {
-			continue
-		}
-		info, err := e.Info()
-		if err != nil {
-			continue
-		}
-		if info.ModTime().After(bestTime) {
-			bestTime = info.ModTime()
-			best = filepath.Join(dir, e.Name())
-		}
+	defer d.Close()
+	if id, ok, _ := d.Latest(s.root); ok {
+		return id
 	}
-	return best
+	return ""
 }
 
 // ---------- 列表与选择（-r） ----------
 
-// maxSessionList 是列表条数上限：会话目录可能攒了几百个，
-// 一次全渲染会把真正要的那些顶出屏幕，逐个读 JSONL 也白花时间。
+// maxSessionList 是列表条数上限：会话可能攒了几百个，一次全渲染会把真正
+// 要的那些顶出屏幕。
 const maxSessionList = 20
 
 // sessionInfo 是会话列表里的一行（-r 的选择菜单用）。
 type sessionInfo struct {
-	Path     string
+	ID       string
 	ModTime  time.Time
 	Bytes    int64
 	Messages int
 	// First 是首条用户消息的首行 60 字，用来帮人认出「哪个才是要的那个」。
 	First string
-	// Err 非空表示文件在但解析不了：仍然列出来，让人知道它坏了而不是凭空消失。
-	Err error
 }
 
-// summary 是一行「几条消息 / 开头是什么 / 坏了」。
+// summary 是一行「几条消息 / 开头是什么」。
 func (si sessionInfo) summary() string {
-	if si.Err != nil {
-		return "（无法解析: " + firstLine(si.Err.Error(), 40) + "）"
-	}
 	s := fmt.Sprintf("%d 条", si.Messages)
 	if si.First != "" {
 		s += "  " + si.First
@@ -146,70 +179,42 @@ func (si sessionInfo) summary() string {
 	return s
 }
 
-// list 列出本项目的历史会话（最近修改在前）；本目录为空时回退旧共享目录。
-//
-// 与 latest 同一套回退规则：升级前的平铺文件不能因为新旧目录都存在就消失。
+// list 列出本项目的历史会话（最近更新在前）。
 func (s sessionStore) list() []sessionInfo {
-	if infos := listIn(s.dir()); len(infos) > 0 {
-		return infos
-	}
-	return listIn(legacyDir())
-}
-
-func listIn(dir string) []sessionInfo {
-	entries, err := os.ReadDir(dir)
+	d, err := s.db()
 	if err != nil {
 		return nil
 	}
-	infos := make([]sessionInfo, 0, len(entries))
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".jsonl") {
-			continue
-		}
-		info, err := e.Info()
-		if err != nil {
-			continue
-		}
-		infos = append(infos, sessionInfo{
-			Path:    filepath.Join(dir, e.Name()),
-			ModTime: info.ModTime(),
-			Bytes:   info.Size(),
+	defer d.Close()
+	infos, err := d.List(s.root, maxSessionList)
+	if err != nil {
+		return nil
+	}
+	out := make([]sessionInfo, 0, len(infos))
+	for _, in := range infos {
+		out = append(out, sessionInfo{
+			ID: in.ID, ModTime: in.UpdatedAt, Bytes: in.Bytes,
+			Messages: in.Messages, First: in.Title,
 		})
 	}
-	sort.Slice(infos, func(i, j int) bool { return infos[i].ModTime.After(infos[j].ModTime) })
-	if len(infos) > maxSessionList {
-		infos = infos[:maxSessionList]
-	}
-	for i := range infos {
-		describeSession(&infos[i])
-	}
-	return infos
+	sort.Slice(out, func(i, j int) bool { return out[i].ModTime.After(out[j].ModTime) })
+	return out
 }
 
-// describeSession 补上「几条消息 / 开头是什么」。
-//
-// 解析失败不算致命：标成损坏照旧列出（选中后仍然会走 loadOrResetSession
-// 那套备份 + 新建）——静默跳过反而让人以为会话丢了。
-func describeSession(si *sessionInfo) {
-	sess, err := agent.LoadSession(si.Path)
-	if err != nil {
-		si.Err = err
-		return
-	}
-	msgs := sess.Messages()
-	si.Messages = len(msgs)
-	for _, m := range msgs {
+// sessionTitle 取会话的首条用户消息首行，作为列表页标题。
+func sessionTitle(sess *agent.Session) string {
+	for _, m := range sess.Messages() {
 		if _, ok := m.(*agent.UserMessage); ok {
-			si.First = firstLine(agent.TextOf(m), 60)
-			break
+			return firstLine(agent.TextOf(m), 60)
 		}
 	}
+	return ""
 }
 
-// resolveResume 把 -r 的选择器解析成一个会话文件路径。
+// resolveResume 把 -r 的选择器解析成一个会话 id。
 //
 //	"2"    → 本项目第 2 条（1 = 最近，与列表序号一致）
-//	"path" → 原样返回，之后走 --session 那套加载（文件不存在就新建）
+//	"id"   → 原样返回（之后走 --session 那套加载：库里没有就新建同名会话）
 //	""     → 打印列表后从 in 读一行：回车 = 最近一条，q = 不继续（返回空 = 新会话）
 //
 // in 为 nil 表示没有交互通道（-p / --acp / --mode rpc、stdin 不是终端）：
@@ -221,12 +226,12 @@ func resolveResume(sel string, store sessionStore, in *bufio.Reader, out io.Writ
 			if n < 1 || n > len(infos) {
 				return "", fmt.Errorf("-r %s 超出范围（本项目有 %d 个会话，1 = 最近）", trimmed, len(infos))
 			}
-			return infos[n-1].Path, nil
+			return infos[n-1].ID, nil
 		}
-		return sel, nil
+		return trimmed, nil
 	}
 	if in == nil {
-		return "", errors.New("裸 -r 要交互终端才能选：请给编号（-r 2）或路径（-r ./x.jsonl）")
+		return "", errors.New("裸 -r 要交互终端才能选：请给编号（-r 2）或会话 id（-r session-…）")
 	}
 
 	infos := store.list()
@@ -249,11 +254,63 @@ func resolveResume(sel string, store sessionStore, in *bufio.Reader, out io.Writ
 		fmt.Fprintln(out, "已取消，开新会话")
 		return "", nil
 	case "":
-		return infos[0].Path, nil
+		return infos[0].ID, nil
 	}
 	n, cerr := strconv.Atoi(line)
 	if cerr != nil || n < 1 || n > len(infos) {
 		return "", fmt.Errorf("无效的选择 %q（1..%d，或 q 取消）", line, len(infos))
 	}
-	return infos[n-1].Path, nil
+	return infos[n-1].ID, nil
+}
+
+// ---------- 旧 JSONL 迁移 ----------
+
+// importedMark 记录「旧文件已迁移」，避免每次打开都把目录扫一遍。
+const importedMark = "legacy_jsonl_imported"
+
+// importLegacy 把旧 JSONL 会话导进库（每个库只做一次）。
+//
+// 导入失败一律静默：迁移是尽力而为的兼容，不该让启动失败。
+func (s sessionStore) importLegacy(d *sessiondb.DB) {
+	if v, ok, _ := d.Meta(importedMark); ok && v == "1" {
+		return
+	}
+	importJSONLDir(d, s.dir(), s.root)
+
+	// 升级前的共享目录：只在本项目还没有任何会话时接上（与旧回退语义一致）。
+	if list, err := d.List(s.root, 1); err == nil && len(list) == 0 {
+		importJSONLDir(d, legacyDir(), s.root)
+	}
+	_ = d.SetMeta(importedMark, "1")
+}
+
+// importJSONLDir 把 dir 顶层的 *.jsonl 导进库；导成功的改名为 *.migrated。
+func importJSONLDir(d *sessiondb.DB, dir, root string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".jsonl") {
+			continue
+		}
+		path := filepath.Join(dir, e.Name())
+		id := strings.TrimSuffix(e.Name(), ".jsonl")
+		if d.Has(id) {
+			continue
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		sess, err := agent.DecodeSession(data)
+		if err != nil {
+			// 坏会话不迁移，文件留着让人自己看。
+			continue
+		}
+		if err := d.Save(id, root, sessionTitle(sess), len(sess.Messages()), data); err != nil {
+			continue
+		}
+		_ = os.Rename(path, path+".migrated")
+	}
 }

@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/leijux/acp-agent/internal/agent"
+	"github.com/leijux/acp-agent/internal/sessiondb"
 	"github.com/leijux/acp-agent/internal/tools"
 )
 
@@ -163,7 +165,7 @@ func (h *AgentHandler) LoadSession(ctx context.Context, s *ServerSession, p Sess
 		return SessionSetup{}, NewRPCError(CodeInvalidRequest,
 			"本 agent 未配置会话持久化目录，无法 session/load", nil)
 	}
-	hist, err := agent.LoadSession(sessionPathIn(sc.Dir, p.SessionID))
+	hist, err := loadSessionFrom(sc.Dir, p.SessionID)
 	if err != nil {
 		return SessionSetup{}, NewRPCError(CodeResourceNotFound,
 			fmt.Sprintf("无法加载会话 %s: %v", p.SessionID, err), nil)
@@ -327,7 +329,7 @@ func (h *AgentHandler) Prompt(ctx context.Context, s *ServerSession, prompt []Co
 		return PromptResult{}, err
 	}
 	if st.dir != "" {
-		if err := st.history.Save(sessionPathIn(st.dir, s.ID)); err != nil {
+		if err := saveSessionIn(st.dir, s.ID, st.history); err != nil {
 			// 持久化失败不应让 turn 失败，但要让调用方知道。
 			return PromptResult{StopReason: mapStopReason(res), Usage: toUsage(res)}, nil
 		}
@@ -382,10 +384,45 @@ func (h *AgentHandler) executorFor(base *tools.Executor, registry *tools.Registr
 	return tools.NewExecutor(registry, 0)
 }
 
-// sessionPathIn 拼出会话文件路径。目录由会话级配置决定（见 SessionConfig.Dir），
-// 不再是进程级的 AgentConfig.Dir。
+// sessionPathIn 是旧存储格式的会话语义路径（<dir>/<id>.json）。
+// 现在只在迁移时用：库里没有该会话时，去旧文件里找一次并导入。
 func sessionPathIn(dir, id string) string {
 	return strings.TrimRight(dir, "/\\") + string('/') + id + ".json"
+}
+
+// saveSessionIn 把会话写进 dir 下的 SQLite 库。
+func saveSessionIn(dir, id string, sess *agent.Session) error {
+	db, err := sessiondb.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	return db.SaveSession(id, dir, "", sess)
+}
+
+// loadSessionFrom 从 dir 下的库恢复会话；库里没有时尝试导入旧的
+// <id>.json（JSONL 字节流），导入成功就写回库里。
+func loadSessionFrom(dir, id string) (*agent.Session, error) {
+	db, err := sessiondb.Open(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+	if s, err := db.LoadSession(id); err == nil {
+		return s, nil
+	} else if !errors.Is(err, sessiondb.ErrNotFound) {
+		return nil, err
+	}
+	data, ferr := os.ReadFile(sessionPathIn(dir, id))
+	if ferr != nil {
+		return nil, sessiondb.ErrNotFound
+	}
+	s, derr := agent.DecodeSession(data)
+	if derr != nil {
+		return nil, derr
+	}
+	_ = db.SaveSession(id, dir, "", s)
+	return s, nil
 }
 
 // ---------- 转换 ----------
