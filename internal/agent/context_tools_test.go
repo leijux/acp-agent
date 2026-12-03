@@ -281,16 +281,16 @@ func TestContextSearchAndDecompress(t *testing.T) {
 	}
 }
 
-// 阈值语义：45% 提示、90% 兜底。
+// 阈值语义：45% 提示、输入吃掉输出预留时宿主兜底。
 func TestCompactThresholdSemantics(t *testing.T) {
-	if SoftCompactUsage >= HardCompactUsage {
-		t.Fatalf("软提示 %v 必须低于硬兜底 %v", SoftCompactUsage, HardCompactUsage)
-	}
-
 	p := NewScriptedProvider(reply("x"))
 	a := newTestAgent(t, p, func(o *Options) { o.ContextWindow = 5_000 })
 	if a.shouldNudge() || a.shouldCompact() {
 		t.Fatalf("空会话不该触发任何水位（usage=%.2f）", a.contextUsage())
+	}
+	// 硬水位的定义：窗口减掉「值得为输出保留的份额」。
+	if got, want := a.compactTarget(), a.opts.ContextWindow-a.preferredOutputTokens(); got != want {
+		t.Fatalf("compactTarget = %d, want %d", got, want)
 	}
 
 	fillContext(t, a, 60)
@@ -346,7 +346,7 @@ func TestContextNudgeMessageThrottled(t *testing.T) {
 // 旧实现把检查点放在工具结果之后，len(calls)==0 直接 break —— 纯问答的
 // 会话永远不会被提醒或强制压缩，频率明显低于上游（上游每轮 processTurn 都判）。
 //
-// 验证手段：把窗口压到极小，任何历史都超过 HardCompactUsage；强制压缩会因
+// 验证手段：把窗口压到极小，任何历史都超过 compactTarget；强制压缩会因
 // kernel 拿不出可压区间而发出 ErrorEvent。只要收到它，就证明检查点真的跑了。
 func TestAutoCompactCheckRunsOnPlainTurn(t *testing.T) {
 	p := NewScriptedProvider(reply("ok"))

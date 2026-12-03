@@ -99,9 +99,45 @@ type Provider interface {
 | 水位 | 行为 |
 |---|---|
 | < 45%（`SoftCompactUsage`） | 不干预 |
-| ≥ 45% | 注入一条 `context-nudge`（`Display=false`），告知模型可压区间；按「上下文再涨 20%」节流，压缩后 `resetNudge` 重置 |
-| ≥ 90%（`HardCompactUsage`） | 模型迟迟不动手时强行 `Compact`（安全网） |
+| ≥ 45% | 注入一条 `context-nudge`（`Display=false`），告知模型可压区间；是否注入最终由 kernel 的 `ShouldInject`（增长量/tier 阈值）决定，压缩后 `resetNudge` 重置 |
+| ≥ `compactTarget()`（窗口 − 输出预留） | 模型迟迟不动手时强行 `Compact`（安全网） |
 | `/compact`（手动） | 一律执行，不走阈值判断 |
+
+`compactTarget` 是「输入吃掉为输出留的那块」，对齐上游 billion-context 的
+preflight（先把窗口按 `max_tokens` 下调，再用 `payload ≥ 有效窗口` 触发）：
+1M/384k 窗口是 **87.5%**，128k/8k 是 **93.7%**。旧实现用的是
+`outputAllowance < preferredOutputTokens`，还把 1.15 的安全系数灌进了水位，
+实际 0.65–0.75（估算）就压 —— 再叠上估算偏高，真实占用约 50% 就开始压，
+比上游早一整档。
+
+读数的优先级：**provider 报回的 usage（input + cacheRead + cacheWrite）> 本地估算**。
+估算只在还没有计费级读数时兜底（对齐上游 `effectiveTokenCount`）；历史被改写
+（压缩落块）后旧读数立即作废，下次响应重新给出真数。
+
+### preflight：发请求前先判「装不装得下」
+
+`Run` 的每一次模型请求之前都会跑 `preflightCompact`（对齐上游的
+`preflightCompressIfNeeded()`）。after-step 检查盖不到三种情况：
+
+- 恢复一个本来就很长的会话，第一轮请求之前一次检查都没跑过；
+- 用户粘贴一大段内容（或 steering / follow-up 消息）直接把上下文顶过窗口；
+- 上一轮被 abort / 是纯对话轮，`maybeAutoCompact` 没机会跑到。
+
+判据是双读数的上沿：`inputPressure = max(usage 基线, payload 估算)`（与上游
+`decisionTrigger = Math.max(baselineFloor - imageTokens, textChannel)` 同构），
+闸口是 **`窗口 − 最小输出`**：过了这条线，请求要么被上游 400，要么 `max_tokens`
+被挤到 `minOutput` 以下、回复无缘无故截断。
+
+为什么不把估算也用在日常水位上：估算系统性偏高（非 CJK 按 3 字符/token +
+system prompt + 工具定义），拿它主导水位就会把折叠频率拉回“每轮都压”。所以分工是：
+
+| 闸口 | 读数 | 位置 | 作用 |
+|---|---|---|---|
+| `compactTarget`（窗口 − 理想输出） | usage 优先 | 每个 step 结束后 | 日常水位，把上下文压回健康区间 |
+| `payloadOverflowsWindow`（窗口 − 最小输出） | max(usage, 估算) | **每次请求前** | 硬闸，只挡「这一次真的装不下」 |
+
+失败不阻断：`ErrNothingToCompact` 静默放过（每步报一次没意义），其余错误只发一条
+`ErrorEvent`；真正超限还有「压一次 + 更小 max_tokens 重发」的 overflow 重试兜底。
 
 ```
 模型看到 nudge ──context_check──▶ kernel.Turn → nudge.CompressibleRanges
@@ -110,7 +146,18 @@ type Provider interface {
 ```
 
 `Compact`（宿主自动摘要）仍然保留，但它现在只是兜底路径：手动 `/compact` 或
-占用撞到 90% 时才会走到「调模型生成摘要」那条老路。
+输入吃掉输出预留时才会走到「调模型生成摘要」那条老路。
+
+### 一次折到水位以下
+
+`Compact` 不再只取 `CompressibleRanges[0]`。上游 kernel 的推荐区间是**从老到新**
+排列的、每块刚好过 `minCompressRange`（5000 字符 ≈ 1.2k token）的小块；只压第一块
+就是「最老最小的一块」，一次回收 1–2k token，而超水位往往超好几 k —— 于是变成
+「压完还在水位上 → 下一步再压」的连环小折。
+
+现在按需求规划（`planCompaction`）：把**引用相邻**的区间合并成一个 span，累计到
+`usedTokens − compactTarget` 就停手（最多 `maxCompactSpans` 段；非相邻区间不能合并，
+跨过保护区/活跃块会被 kernel 整批拒绝）。这样通常一次摘要调用、一次落块就回到水位以下。
 
 ### kernel 仍然负责「压哪一段」
 
@@ -118,28 +165,26 @@ type Provider interface {
 宿主和模型都不自己算切点。对齐方式：喂给 kernel 的 `Message.ID` 直接用 entry ID，
 所以 kernel 返回的 `Block.DirectMessageIDs` 可以原样当作 `Entry.BlockedIDs`。
 
-kernel 的 **state 快照跟着 Session 一起落盘**（`Session.SetKernelState` → JSONL 的
-`{"type":"kernel_state"}` 行），重开会话后压缩块仍然有效，不会重复压同一段历史。
+kernel 的 **state 快照跟着会话一起落盘**（`Session.Encode` 的 `{"type":"kernel_state"}`
+行，存在 SQLite 的 `sessions.data` 里），重开会话后压缩块仍然有效，不会重复压同一段历史。
 
 本包不再自己算切点：`KeepRecentTokens` / `findCutPoint` / `validCutMessage` 已删除。
 
 ### 计数来源与空操作回执
 
-**发给 kernel 的 tokenCount 是本地估算**（`TokenCounter` + system prompt + 工具定义），
-所以 `context_check` / `context_apply` / `Compact` 调 kernel 时一律声明
-`kernel.TokenCountEstimate`（`TurnSource` / `TurnMetaSource`）。
+**发给 kernel 的 tokenCount 优先是 provider 报回的 usage**（input + cacheRead + cacheWrite），
+没有计费级读数时才退回本地估算（`TokenCounter` + system prompt + 工具定义），
+并据实声明来源（`TurnSource` / `TurnMetaSource` 的 `TokenCountUsage` / `TokenCountEstimate`）。
 
-后果要说清楚：上游 0.0.184+ 的幻压守卫只允许 usage 级读数立刻走压力档
-（使用率 ≥ 75% 的 OVER-LIMIT / EMERGENCY）。但它押的期不是“每轮”，而是**同一个会话
-前 `nudge.maxEstimateHoldRounds`（默认 2）次 estimate 调用** —— 上游把「连续 estimate
-轮数」写进 state，只在非 estimate 调用时归零（bundle:8462-8463），超过上限就自动
-退化为旧行为（#5865 的防饿死设计）。而本 agent 从不下发 usage 级读数，所以：
-**守卫实际只在会话开头的两次调用上生效，之后按旧行为注入**。
+为什么要据实声明：上游 0.0.184+ 的幻压守卫只允许 usage 级读数立即走压力档
+（使用率 ≥ 75% 的 OVER-LIMIT / EMERGENCY）。它最多只押**同一会话的前
+`nudge.maxEstimateHoldRounds`（默认 2）次 estimate 调用**，超过就退化为旧行为
+（#5865 的防饿死设计）—— 也就是说：一直报 estimate 的宿主几乎得不到保护，
+而拿估值冒充 `TokenCountUsage` 更坏（那会让 kernel 在不该改写上下文的时候改写）。
+现在有了真读数，守卫与压力档都能按它本来的意图工作。
 
-换句话说，“声明 estimate”在这里是“说实话、代价几乎为零”（不是“额外获得保护”）。
-真正的紧急兜底始终是宿主侧的 `HardCompactUsage`（90%），它不看 kernel nudge。
-拿估值冒充 `TokenCountUsage` 是更坏的选择：那会让 kernel 在不该改写上下文的时候改写。
-想让守卫真正工作，得先把 provider 报的 usage 接进 `contextTokens()`。
+宿主的硬兜底是 `compactTarget`（窗口 − 输出预留），它不看 kernel nudge，
+但两者的读数口径已经统一。
 
 **重复压缩同一段是空操作，不是失败**（上游 #4521）：kernel 返回
 `blocksCreated=0 && errors=[] && noop=true`，`context_apply` 会把这个回执渲染成
@@ -222,7 +267,9 @@ go test ./internal/agent/ -count=1 -race  # 1.3s
 - `TestContextApplyFoldsHistory` —— 模型自写摘要压缩后投影首条为摘要、token 下降、`nudgedAt` 重置。
 - `TestContextApplyAutoRange` / `TestContextApplyShortSummaryPadded` —— 只给 summary 也能压；<50 字符被补足而非整批失败。
 - `TestContextSearchAndDecompress` —— 压缩后能检索到块、能取出块详情。
-- `TestCompactThresholdSemantics` —— 45% 软提示、90% 硬兜底、两者大小关系。
+- `TestCompactThresholdSemantics` —— 45% 软提示、`compactTarget`（窗口 − 输出预留）硬兜底。
+- `TestShouldCompactUsesInputBudget` —— 水位口径、usage 优先、估算作废时机。
+- `TestPlanCompactionMergesAdjacent` —— 相邻区间合并成一段、不跨 gap 合并。
 - `TestContextNudgeMessageThrottled` —— 提示带 `context_apply` 引导、不显示给用户、同水位不重复。
 - `TestActiveCompactionThroughToolLoop` —— 端到端：模型在同一 run 内先 check 再 apply，压缩真正落地。
 - `TestSessionSaveLoadRoundTrip` —— JSONL 往返保真（tool call、usage、leaf）。

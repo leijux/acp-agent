@@ -62,7 +62,8 @@ type Options struct {
 	//
 	// 主动模式下，四个 context_* 工具会被自动注册进 Registry，由模型自己
 	// 决定何时压缩，并自己撰写摘要（对齐上游 billion-context）。宿主只剩
-	// 两层兜底：SoftCompactUsage 注入提示、HardCompactUsage 强制压缩。
+	// 两层兜底：SoftCompactUsage 注入提示、输入吃掉输出预留时强制压缩
+	// （见 compactTarget）。
 	//
 	// 关闭后回到「宿主全自动摘要」模式（context_check 等工具不注册，
 	// 模型看不到它们）。同样用否定式命名。
@@ -176,6 +177,13 @@ type Agent struct {
 	// nudgedAt 是上次注入压缩提示时的 token 数（0 表示从未注入）。
 	// 只有上下文再长 20% 以上才重新提示，避免每轮重复刷屏。
 	nudgedAt int
+
+	// usageMu 保护计费级读数（provider 报回的 prompt token 数）。
+	//
+	// 它既是压缩水位的首选读数，也是喂给 kernel 的 tokenCount 的首选来源：
+	// 估算只该在没有真数的时候兵底（对齐上游 effectiveTokenCount 的取舍）。
+	usageMu      sync.Mutex
+	promptTokens int
 
 	// recallMu 保护本 run 的自动召回文本：RunMessages 写一次，
 	// buildRequest 读多次（每个 tool loop 轮次）。
@@ -487,6 +495,10 @@ func (a *Agent) RunMessages(ctx context.Context, input Message) (*RunResult, err
 
 		a.emit.Emit(TurnStartEvent{Turn: assistantCount})
 
+		// 发请求前过一道 preflight：装不下就先折，别把注定 400 的请求发出去
+		// （对齐上游 billion-context 的 preflightCompressIfNeeded）。
+		a.preflightCompact(runCtx)
+
 		// 2) 组装并发送请求
 		msg, err := a.stream(runCtx, res, false)
 		steps++
@@ -616,7 +628,7 @@ func hitTurnLimit(steps, turns int, opts Options) bool {
 // maybeAutoCompact 是每轮末尾的压缩检查点。
 //
 // 主动模式：先注入提示让模型自己压（context_apply）；
-// 只有模型迟迟不动手、占用撞到 HardCompactUsage 时才由宿主强制压缩。
+// 只有模型迟迟不动手、输入吃掉输出预留（compactTarget）时才由宿主强制压缩。
 func (a *Agent) maybeAutoCompact(ctx context.Context, res *RunResult) {
 	if a.opts.DisableAutoCompact {
 		return
@@ -721,6 +733,8 @@ func (a *Agent) stream(ctx context.Context, _ *RunResult, shrinkOutput bool) (*A
 	if msg.Provider == "" {
 		msg.Provider = req.Model.Provider
 	}
+	// 计费级读数：这次请求实际吃进去的 prompt 大小，比本地估算准。
+	a.noteUsage(msg.Usage)
 	a.emit.Emit(MessageEndEvent{Message: msg})
 	return msg, nil
 }

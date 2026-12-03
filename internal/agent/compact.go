@@ -19,15 +19,12 @@ const (
 	// SoftCompactUsage 是「提示模型主动压缩」的占用比例，对齐上游的
 	// minContextLimitPct = 0.45：到这个水位就应告知模型可以压缩了。
 	SoftCompactUsage = 0.45
-	// HardCompactUsage 是宿主强制压缩的绝对兜底比例，对齐上游的
-	// maxContextLimitPct = 0.75 之上再留一层余量。
+	// maxCompactSpans 是一次 Compact 里最多折几段。
 	//
-	// 主动模式（模型自己调用 context_apply）正常运行时不应走到这里；
-	// 它是模型不肯压缩时的安全网，避免上下文撞上硬上限。
-	//
-	// 注意：真正先刹车的是 outputAllowance 跌破 preferredOutputTokens，
-	// 它比本水位更早触发，具体水位见 outputAllowance。
-	HardCompactUsage = 0.90
+	// 上游 runCompressLoop 一轮能压 10 轮（MAX_LOOP_ROUNDS），但它的折块由
+	// 模型调用触发；我们每一段都要一次摘要调用，所以取小值：正常情况合并成
+	// 一段就够，只有区间被 gap 切断时才会用到多段。
+	maxCompactSpans = 4
 
 	// minOutputTokens 是 max_tokens 的下限。上下文挤到没有输出空间时
 	// 也发这个值而不是 0：0 会让 provider 省掉该字段，服务端改用默认上限，
@@ -56,30 +53,170 @@ const SummaryPrompt = `你是会话压缩器。把给定的对话历史压缩成
 
 直接输出摘要正文，不要加前缀说明。`
 
+// compactTarget 返回「该压缩了」的输入侧上限：窗口减掉值得为输出保留的份额。
+//
+// 这个口径对齐上游 billion-context 的 preflight：代理先把 modelContextLimit
+// 按本次 max_tokens 下调（reserveOutputHeadroom），再用「payload ≥ 有效窗口」
+// 触发折叠。换成输入侧的说法就是：输入一旦吃掉要为输出留的那块，就得折。
+//
+// 与旧实现（outputAllowance 里还乘 inputSafetyPct = 1.15）的区别：那个系数
+// 只该管 max_tokens 的收敛（见 outputBudget），不该灌进压缩水位 —— 估算本身
+// 已经偏高，再叠 1.15 就变成「真实占用 50% 就压」，比上游早一整档。
+func (a *Agent) compactTarget() int {
+	w := a.opts.ContextWindow
+	if w <= 0 {
+		return 0
+	}
+	t := w - a.preferredOutputTokens()
+	if floor := a.minOutput(); t < floor {
+		t = floor
+	}
+	return t
+}
+
+// usedTokens 返回「这次请求实际吃掉的输入」的当前最好读数：
+//
+//   - provider 报回的计费级 usage（每次响应都刷新，所以在一个 run 里是逐轮新鲜的）；
+//   - 没有计费级读数时退回本地估算（偏高，方向偏安全）。
+//
+// 上游 effectiveTokenCount 是同一套取舍：usage 优先，估算是兜底。
+func (a *Agent) usedTokens() int {
+	if n := a.usageTokens(); n > 0 {
+		return n
+	}
+	return a.contextTokens()
+}
+
 // shouldCompact 判断是否达到「宿主强制压缩」的水位。
 //
-// 两个条件满足任一即压缩：
-//  1. 占用达到 HardCompactUsage（绝对兜底，模型死活不肯压时用）；
-//  2. 估算占用超过 inputBudget —— 再长下去就只能靠压缩 max_tokens 换空间了。
+// 旧实现是 `outputAllowance(used) < preferredOutputTokens()`，等价于
+// `used × 1.15 > 窗口 − 预留 − 窗口/8`，落地水位只有 0.65–0.75（1M/384k 是
+// 74.7%，128k/8k 是 70.5%），再被估算偏高放大成「真实占用约 50% 就压」。
+// 现在 1M/384k 是 87.5%、128k/8k 是 93.7%，与上游「payload 快撑满窗口才折」
+// 同档。
 //
-// 条件 2 是真正先刹车的那个：上游按 messages + completion 求和判窗口，
-// 一个 1M 窗口 / 384k 输出的模型输入天花板只有约 63%，光靠 90% 水位永远
-// 够不到（输入天花板只有约 63%，命中的是 667184 + 384000 > 1048576）。
-//
-// 这只是廉价的快速判断，避免每轮都跑一次 kernel 渲染。真正的决策（压哪一段、
-// 压多少）由 kernel 的 nudge 给出，见 Compact。
+// 真正的决策（压哪一段、压多少）仍然由 kernel 的 nudge 给出，见 Compact。
 func (a *Agent) shouldCompact() bool {
-	used := a.contextTokens()
-	if a.opts.ContextWindow > 0 &&
-		float64(used)/float64(a.opts.ContextWindow) >= HardCompactUsage {
-		return true
+	target := a.compactTarget()
+	if target <= 0 {
+		return false
 	}
-	return a.outputAllowance(used) < a.preferredOutputTokens()
+	return a.usedTokens() >= target
 }
 
 // shouldNudge 判断是否该提醒模型可以主动压缩（SoftCompactUsage）。
 func (a *Agent) shouldNudge() bool {
 	return a.contextUsage() >= SoftCompactUsage
+}
+
+// ---------- preflight（发请求前判「装不装得下」）----------
+
+// inputPressure 是「这次请求会吃多少」的上沿读数：
+//
+//	max(计费级 usage 基线, 本地 payload 估算)
+//
+// 与上游 preflightCompressIfNeeded 的 decisionTrigger 同一个式子
+// （`Math.max(baselineFloor - imageTokens, textChannel)`）：基线保证已发生的
+// 真实占用不被漏掉，估算覆盖「还没有新读数」的第一轮。
+func (a *Agent) inputPressure() int {
+	used := a.contextTokens()
+	if n := a.usageTokens(); n > used {
+		used = n
+	}
+	return used
+}
+
+// payloadOverflowsWindow 报告「这次要发的输入」是不是已经装不下。
+//
+// 闸口是**窗口 − 最小输出**：过了这条线，请求要么被上游 400，要么 max_tokens
+// 被挤到 minOutput 以下、回复无缘无故截断。它比 compactTarget（窗口 − 理想
+// 输出）更晚，两者分工不同：
+//   - compactTarget：日常水位，按 run 内每次响应后的 usage 判定，负责把上下文
+//     压回健康区间；
+//   - payloadOverflowsWindow：硬闸，只挡「这一次真的装不下」，走的是偏高的
+//     估算，所以必须放到最后一线，否则估算偏高会把折叠频率拉起来。
+func (a *Agent) payloadOverflowsWindow() bool {
+	w := a.opts.ContextWindow
+	if w <= 0 {
+		return false
+	}
+	limit := w - a.minOutput()
+	if limit <= 0 {
+		return false
+	}
+	return a.inputPressure() >= limit
+}
+
+// preflightCompact 在**发请求之前**把装不下的历史折掉。
+//
+// 位置与口径对齐上游 billion-context 的 `preflightCompressIfNeeded()`：挂在请求
+// 发出前，而不是等一轮结束。它补的正是 after-step 检查盖不到的三处：
+//   - 恢复一个本来就很长的会话，第一轮请求之前没有任何检查；
+//   - 用户粘贴一大段内容（或 steering / follow-up 消息）直接把上下文顶过窗口；
+//   - 上一轮被 abort / 是纯对话轮，maybeAutoCompact 没机会跑到。
+//
+// 失败一律不阻断：压不了就让请求自己试，真超限还有 overflow 重试那条路
+// （压一次 + 用更小的 max_tokens 重发），不要把错误变成“发不出请求”。
+func (a *Agent) preflightCompact(ctx context.Context) {
+	if a.opts.DisableAutoCompact {
+		return
+	}
+	if !a.payloadOverflowsWindow() {
+		return
+	}
+	if _, err := a.Compact(ctx, "", "preflight"); err != nil {
+		if errors.Is(err, ErrNothingToCompact) {
+			// 没有可压区间：每步都报一次没有意义，交给 overflow 重试兜底。
+			return
+		}
+		a.emit.Emit(ErrorEvent{Err: err})
+	}
+}
+
+// ---------- 计费级读数（usage）----------
+
+// noteUsage 记录 provider 报回的 usage，供压缩水位与 kernel 使用。
+//
+// 计入 cacheRead / cacheWrite：缓存命中的前缀同样是这次真正喂进模型的
+// prompt，只算 Input 会系统性地把长会话读小。
+func (a *Agent) noteUsage(u Usage) {
+	n := u.Input + u.CacheRead + u.CacheWrite
+	if n <= 0 {
+		return
+	}
+	a.usageMu.Lock()
+	a.promptTokens = n
+	a.usageMu.Unlock()
+}
+
+// usageTokens 返回最近一次响应报回的输入 token 数（0 = 还没有计费级读数）。
+func (a *Agent) usageTokens() int {
+	a.usageMu.Lock()
+	defer a.usageMu.Unlock()
+	return a.promptTokens
+}
+
+// invalidateUsage 丢弃计费级读数。
+//
+// 历史被改写（压缩落块、切分支）之后必须丢：旧读数描述的是改写前的 payload，
+// 继续拿它当水位会让下一轮误判成「还很高」或「已经很低」。丢掉后退回本地估算，
+// 下一次响应就会给出新的真数。
+func (a *Agent) invalidateUsage() {
+	a.usageMu.Lock()
+	a.promptTokens = 0
+	a.usageMu.Unlock()
+}
+
+// kernelTokens 返回喂给 kernel 的 tokenCount 与它的来源（据实声明）。
+//
+// 有计费级读数就报 usage：上游的幻压守卫（requireUsageSampleForPressure）
+// 与压力档 nudge 靠这个区分「真读数」和「估值」，长期报 estimate 会让压力档
+// 被押住、按估值动手。
+func (a *Agent) kernelTokens() (int, kernel.TokenCountSource) {
+	if n := a.usageTokens(); n > 0 {
+		return n, kernel.TokenCountUsage
+	}
+	return a.contextTokens(), kernel.TokenCountEstimate
 }
 
 // contextUsage 返回上下文占用比例（0..1）。
@@ -227,10 +364,19 @@ func (a *Agent) Compact(ctx context.Context, instructions, reason string) (*Comp
 	if len(km) == 0 {
 		return nil, fmt.Errorf("agent: 历史为空，没有可压缩的内容")
 	}
-	tokensBefore := a.contextTokens()
+	tokensBefore := a.usageTokens()
+	if tokensBefore <= 0 {
+		tokensBefore = a.contextTokens()
+	}
 
-	// tokensBefore 是本地估算（不是 provider usage），据实声明来源。
-	res, err := ke.s.TurnSource(km, tokensBefore, kernel.TokenCountEstimate)
+	// 这里的 tokenCount 尽量是计费级读数（provider 报回的 usage），没有才报估算，
+	// 与 kernel 的幻压守卫据实对齐。
+	kernelTokens := tokensBefore
+	source := kernel.TokenCountEstimate
+	if a.usageTokens() > 0 {
+		source = kernel.TokenCountUsage
+	}
+	res, err := ke.s.TurnSource(km, kernelTokens, source)
 	if err != nil {
 		return nil, err
 	}
@@ -257,16 +403,25 @@ func (a *Agent) Compact(ctx context.Context, instructions, reason string) (*Comp
 		)
 	}
 
-	// 一次只压 kernel 排名第一的区间：每个区间都要一次模型调用，
-	// 剩下的留给后续轮次，避免单轮耗时叠加。
-	r := nudge.CompressibleRanges[0]
-	selected := selectRefRange(res.Messages, r.StartRef, r.EndRef)
-	if len(selected) == 0 {
-		return nil, fmt.Errorf("agent: kernel 区间 %s..%s 内没有消息", r.StartRef, r.EndRef)
+	// 一次折到水位以下：按需求把**相邻**区间合并成一个更大的 span。
+	//
+	// 旧实现固定只取 rank-1（最老、刚过 5000 字符的那一小块），一次只能回收
+	// 1–2k token，于是「压完还在水位上 → 下一步再压」变成连环小折 —— 与上游
+	// preflight「折到装得下为止」的差别就在这里。非相邻区间不能合并（跨过
+	// 保护区/活跃块会被 kernel 拒绝），所以规划按段切开。
+	need := a.usedTokens() - a.compactTarget()
+	if need <= 0 || reason == "manual" {
+		// 手动 /compact 与 overflow 重试没有「够不够」的算法，就取最大的一块
+		// 有意义收益：rank-1。
+		need = nudge.CompressibleRanges[0].Tokens
+	}
+	plan := planCompaction(nudge.CompressibleRanges, need)
+	if len(plan) == 0 {
+		return nil, fmt.Errorf("%w（kernel 没有给出可用的合并区间）", ErrNothingToCompact)
 	}
 
 	a.emit.Emit(CompactionStartEvent{
-		Reason: reason, TokensBefore: tokensBefore, CutEntryID: r.StartRef,
+		Reason: reason, TokensBefore: tokensBefore, CutEntryID: plan[0].StartRef,
 	})
 
 	// 从这行开始的**每一条**失败返回都必须发 CompactionAbortEvent：
@@ -277,69 +432,134 @@ func (a *Agent) Compact(ctx context.Context, instructions, reason string) (*Comp
 		return err
 	}
 
-	summary, err := a.summarizeTranscript(ctx, transcript(selected), instructions)
-	if err != nil {
-		return nil, abort("summarize", err)
-	}
-	// kernel 对摘要长度有硬下限（50 字符），过短的摘要会被整批拒绝；
-	// 这里用区间内消息的概要兵底，避免因为摘要太短而丢掉整次压缩。
-	summary = padSummary(summary, selected)
+	var (
+		totalCompressed int
+		lastSummary     string
+		blockID         string
+		folded          []Message
+		startRef        = plan[0].StartRef
+		endRef          = plan[0].EndRef
+	)
+	for _, r := range plan {
+		selected := selectRefRange(res.Messages, r.StartRef, r.EndRef)
+		if len(selected) == 0 {
+			continue
+		}
+		summary, err := a.summarizeTranscript(ctx, transcript(selected), instructions)
+		if err != nil {
+			return nil, abort("summarize", err)
+		}
+		// kernel 对摘要长度有硬下限（50 字符），过短的摘要会被整批拒绝；
+		// 这里用区间内消息的概要兵底，避免因为摘要太短而丢掉整次压缩。
+		summary = padSummary(summary, selected)
 
-	cr, err := ke.s.ApplyCompression([]kernel.Range{{
-		StartRef: r.StartRef,
-		EndRef:   r.EndRef,
-		Summary:  summary,
-	}})
-	if err != nil {
-		return nil, abort("apply", err)
+		cr, err := ke.s.ApplyCompression([]kernel.Range{{
+			StartRef: r.StartRef,
+			EndRef:   r.EndRef,
+			Summary:  summary,
+		}})
+		if err != nil {
+			return nil, abort("apply", err)
+		}
+		if err := a.saveKernelState(ke); err != nil {
+			return nil, abort("save", err)
+		}
+		if len(cr.Errors) > 0 {
+			return nil, abort("apply", fmt.Errorf("agent: kernel 压缩失败: %s", strings.Join(cr.Errors, "; ")))
+		}
+		if cr.Noop || (cr.BlocksCreated == 0 && len(cr.Errors) == 0) {
+			// #4521：区间已被块覆盖（例如同一段被并发/重复压缩），历史没变。
+			// 后半句是防御：上游若哪天改了 noop 标记的置位点，「0 块 + 0 错误」
+			// 也不能当成压缩成功去发 CompactionEndEvent（那会写出一条 Token 不变的假事件）。
+			if totalCompressed == 0 {
+				return nil, abort("noop", fmt.Errorf("%w（区间 %s..%s 已经被现有压缩块覆盖）",
+					ErrNothingToCompact, r.StartRef, r.EndRef))
+			}
+			continue
+		}
+
+		// 把 kernel 的新块镜像成 compaction entry，供 Messages() 投影。
+		tokensAfter := tokensBefore - totalCompressed - cr.TokensCompressed
+		if tokensAfter < 0 {
+			tokensAfter = 0
+		}
+		mirrored, err := a.mirrorBlocks(ke, cr, tokensBefore, tokensAfter)
+		if err != nil {
+			return nil, abort("mirror", err)
+		}
+		if len(mirrored) > 0 && blockID == "" {
+			blockID = mirrored[0].BlockID
+		}
+		totalCompressed += cr.TokensCompressed
+		lastSummary = summary
+		endRef = r.EndRef
+		folded = append(folded, summarizedMessages(a.opts.Session, cr.Blocks)...)
+
+		// 已经回到水位以下就不再多花摘要调用。
+		if tokensBefore-totalCompressed <= a.compactTarget() {
+			break
+		}
 	}
-	if err := a.saveKernelState(ke); err != nil {
-		return nil, abort("save", err)
-	}
-	if len(cr.Errors) > 0 {
-		return nil, abort("apply", fmt.Errorf("agent: kernel 压缩失败: %s", strings.Join(cr.Errors, "; ")))
-	}
-	if cr.Noop || (cr.BlocksCreated == 0 && len(cr.Errors) == 0) {
-		// #4521：区间已被块覆盖（例如同一段被并发/重复压缩），历史没变。
-		// 后半句是防御：上游若哪天改了 noop 标记的置位点，「0 块 + 0 错误」
-		// 也不能当成压缩成功去发 CompactionEndEvent（那会写出一条 Token 不变的假事件）。
-		return nil, abort("noop", fmt.Errorf("%w（区间 %s..%s 已经被现有压缩块覆盖）",
-			ErrNothingToCompact, r.StartRef, r.EndRef))
+	if totalCompressed == 0 {
+		return nil, abort("noop", fmt.Errorf("%w（选中的区间都没能折叠）", ErrNothingToCompact))
 	}
 
-	// 把 kernel 的新块镜像成 compaction entry，供 Messages() 投影。
-	tokensAfter := tokensBefore - cr.TokensCompressed
+	// 压缩成功 → 重置提示节流、丢弃计费级读数（它描述的是压缩前的 payload）。
+	a.resetNudge()
+	a.invalidateUsage()
+
+	tokensAfter := tokensBefore - totalCompressed
 	if tokensAfter < 0 {
 		tokensAfter = 0
 	}
-	mirrored, err := a.mirrorBlocks(ke, cr, tokensBefore, tokensAfter)
-	if err != nil {
-		return nil, abort("mirror", err)
-	}
-	blockID := ""
-	if len(mirrored) > 0 {
-		blockID = mirrored[0].BlockID
-	}
-	// 压缩成功 → 重置提示节流，下一轮可以重新提醒。
-	a.resetNudge()
-
-	// kernel 块里的直接消息若还是 session 里的 entry，就一并算作被摘要的消息。
-	summarized := summarizedMessages(a.opts.Session, cr.Blocks)
 
 	result := &CompactionResult{
-		Summary:      summary,
+		Summary:      lastSummary,
 		TokensBefore: tokensBefore,
 		TokensAfter:  tokensAfter,
 		BlockID:      blockID,
-		StartRef:     r.StartRef,
-		EndRef:       r.EndRef,
-		Summarized:   summarized,
+		StartRef:     startRef,
+		EndRef:       endRef,
+		Summarized:   folded,
 	}
 	a.emit.Emit(CompactionEndEvent{
-		Summary: summary, TokensBefore: tokensBefore, TokensAfter: tokensAfter,
-		CutEntryID: r.StartRef,
+		Summary: lastSummary, TokensBefore: tokensBefore, TokensAfter: tokensAfter,
+		CutEntryID: startRef,
 	})
 	return result, nil
+}
+
+// planCompaction 从 kernel 的推荐区间里挑出一批「合并后够用」的连续区间。
+//
+// 规则：
+//   - 只在**引用相邻**（next.startRef == cur.endRef+1）时合并：跨过 gap 的
+//     区间会盖住保护区/活跃块，kernel 会整批拒。
+//   - 累计 tokens 达到 need 就停手（need <= 0 视为「只要第一段」）。
+//   - 最多 maxCompactSpans 段，避免一次压缩花掉太多摘要调用。
+func planCompaction(ranges []kernel.NudgeRange, need int) []kernel.Range {
+	if len(ranges) == 0 {
+		return nil
+	}
+	if need <= 0 {
+		need = ranges[0].Tokens
+	}
+	cur := kernel.Range{StartRef: ranges[0].StartRef, EndRef: ranges[0].EndRef}
+	curTokens := ranges[0].Tokens
+	var out []kernel.Range
+	for _, r := range ranges[1:] {
+		if curTokens >= need || len(out) >= maxCompactSpans {
+			break
+		}
+		if refOrdinal(r.StartRef) == refOrdinal(cur.EndRef)+1 {
+			cur.EndRef = r.EndRef
+			curTokens += r.Tokens
+			continue
+		}
+		out = append(out, cur)
+		cur = kernel.Range{StartRef: r.StartRef, EndRef: r.EndRef}
+		curTokens = r.Tokens
+	}
+	return append(out, cur)
 }
 
 // minSummaryChars 是 kernel 要求的摘要最小字符数。

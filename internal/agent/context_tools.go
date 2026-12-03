@@ -16,7 +16,7 @@ import (
 //
 // 宿主只剩两层兜底：
 //   - SoftCompactUsage（0.45）：往对话里注入一条提示，告知模型可以压缩了；
-//   - HardCompactUsage（0.90）：模型迟迟不动手时强制调用 Compact。
+//   - compactTarget（窗口 − 输出预留）：模型迟迟不动手时强制调用 Compact。
 //
 // 对齐上游 billion-context 的主动模式（README.zh-CN.md:75-102）。
 
@@ -78,13 +78,12 @@ func (c *contextBackend) contextStatus() (tools.ContextStatus, bool, error) {
 	err := c.a.withKernel(func(ke *kernelEngine) error {
 		branch := c.a.opts.Session.ActiveBranch()
 		km := kernelMessages(branch)
-		tokens := c.a.contextTokens()
+		tokens, source := c.a.kernelTokens()
 
-		// 这个 tokenCount 是本地的估算（TokenCounter + system prompt + 工具定义），
-		// 不是 provider 报的 usage，所以据实声明 TokenCountEstimate：上游幻压
-		// 守卫会把压力档 nudge 最多压 maxEstimateHoldRounds 轮，真正的紧急
-		// 兜底是宿主侧的 HardCompactUsage（compact.go）。
-		res, err := ke.s.TurnSource(km, tokens, kernel.TokenCountEstimate)
+		// tokenCount 优先用 provider 报回的 usage（据实声明 TokenCountUsage），
+		// 没有计费级读数才退回本地估算并声明 estimate。
+		// 兜底是宿主侧的 compactTarget（compact.go），见 shouldCompact。
+		res, err := ke.s.TurnSource(km, tokens, source)
 		if err != nil {
 			return err
 		}
@@ -144,9 +143,13 @@ func (c *contextBackend) ContextApply(_ context.Context, ranges []tools.ContextR
 		if len(km) == 0 {
 			return fmt.Errorf("历史为空，没有可压缩的内容")
 		}
-		tokensBefore := c.a.contextTokens()
+		tokensBefore := c.a.usedTokens()
+		if tokensBefore <= 0 {
+			tokensBefore = c.a.contextTokens()
+		}
+		kernelTokens, source := c.a.kernelTokens()
 
-		res, err := ke.s.TurnSource(km, tokensBefore, kernel.TokenCountEstimate)
+		res, err := ke.s.TurnSource(km, kernelTokens, source)
 		if err != nil {
 			return err
 		}

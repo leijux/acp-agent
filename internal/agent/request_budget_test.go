@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/leijux/acp-agent/internal/kernel"
 	"github.com/leijux/acp-agent/internal/tools"
 )
 
@@ -142,44 +143,88 @@ func TestContextTokensCountsToolsAndImages(t *testing.T) {
 	}
 }
 
-// 压缩水位必须与 max_tokens 用同一个式子：不允许「输出已经跌到下限、压缩
-// 还没触发」，也不允许「离危险线还很远就压」。
-func TestShouldCompactTracksOutputSqueeze(t *testing.T) {
+// 压缩水位必须用「输入吃掉输出预留」判，而不是旧实现的
+// `outputAllowance < preferred`（那个式子把 1.15 安全系数也灌进了水位，
+// 实际在估算 0.65–0.75 就压，真实占用约 50%）。
+//
+// 同时钉住两条优先级：
+//   - 有计费级读数时按 usage 判；
+//   - 历史被改写（压缩）后读数作废，退回估算。
+func TestShouldCompactUsesInputBudget(t *testing.T) {
 	used := 0
 	a := newTestAgent(t, NewScriptedProvider(reply("x")), func(o *Options) {
 		o.Model = Model{Provider: "test", ID: "mid", ContextWindow: 128_000, MaxOutputTokens: 8_192}
 		o.ContextWindow = 128_000
 		o.TokenCounter = func([]Message) int { return used }
 	})
-	preferred := a.preferredOutputTokens()
-	if preferred != 8_192 {
-		t.Fatalf("preferredOutputTokens = %d, want 8192（模型声明上限）", preferred)
+	target := a.compactTarget()
+	if want := 128_000 - 8_192; target != want {
+		t.Fatalf("compactTarget = %d, want %d（窗口 − 输出预留）", target, want)
+	}
+	if float64(target)/128_000 < 0.85 {
+		t.Fatalf("水位 %.1f%% 太低（旧实现是 0.65–0.75，对齐上游后应 ≥0.85）",
+			float64(target)*100/128_000)
 	}
 
-	// 逐格扫：只要没触发压缩，输出预算就必须仍然 >= 理想值。
-	for u := 0; u < 120_000; u += 2_000 {
-		used = u
-		if a.shouldCompact() {
-			// 触发时立刻复核：此刻输出预算不应还很大（否则压得太早），
-			// 也不能已经长期跌到下限（那是压得太晚）。
-			if a.outputAllowance(a.contextTokens()) > preferred {
-				t.Fatalf("used=%d 触发压缩，但输出预算仍 %.0f > %d（压得太早）",
-					u, float64(a.outputAllowance(a.contextTokens())), preferred)
-			}
-			if u == 0 {
-				t.Fatal("空上下文不该触发压缩")
-			}
-			// 触发点必须早于输出真的掉到下限：否则模型会在 512 上限下工作。
-			if a.outputAllowance(a.contextTokens()) <= a.minOutput() {
-				t.Fatalf("used=%d 触发压缩时输出已跌破下限 %d", u, a.minOutput())
-			}
-			return
-		}
-		if a.outputAllowance(a.contextTokens()) < preferred {
-			t.Fatalf("used=%d 输出预算已低于理想值 %d 却没触发压缩", u, preferred)
-		}
+	// contextTokens = TokenCounter + system prompt + 工具定义，所以水位要扣掉固定开销。
+	base := a.contextTokens()
+	used = target - 1 - base
+	if a.shouldCompact() {
+		t.Fatalf("used=%d 不该触发（水位 %d）", used, target)
 	}
-	t.Fatal("扫完 120k 都没触发压缩")
+	used = target - base
+	if !a.shouldCompact() {
+		t.Fatalf("used=%d 应该触发（水位 %d）", used, target)
+	}
+
+	// 计费级读数优先于估算。
+	used = 0
+	a.noteUsage(Usage{Input: target, CacheRead: 0})
+	if !a.shouldCompact() {
+		t.Fatal("有 usage 读数时应按 usage 判水位")
+	}
+	if n, src := a.kernelTokens(); n != target || src != kernel.TokenCountUsage {
+		t.Fatalf("kernelTokens = (%d, %q), want (%d, usage)", n, src, target)
+	}
+
+	// 缓存命中的前缀也是真实输入。
+	a.noteUsage(Usage{Input: 100, CacheRead: 900})
+	if got := a.usageTokens(); got != 1_000 {
+		t.Fatalf("usageTokens = %d, want 1000（input + cacheRead）", got)
+	}
+
+	// 历史改写后读数作废。
+	a.invalidateUsage()
+	if got := a.usageTokens(); got != 0 {
+		t.Fatalf("invalidateUsage 后 usageTokens = %d", got)
+	}
+	if _, src := a.kernelTokens(); src != kernel.TokenCountEstimate {
+		t.Fatalf("没有 usage 时来源应为 estimate，实际 %q", src)
+	}
+}
+
+// planCompaction 要把相邻区间并成一段（一次摘要、一次落块），并且不跨 gap 合并。
+func TestPlanCompactionMergesAdjacent(t *testing.T) {
+	ranges := []kernel.NudgeRange{
+		{StartRef: "m00001", EndRef: "m00005", Tokens: 1_000},
+		{StartRef: "m00006", EndRef: "m00009", Tokens: 1_000},
+		{StartRef: "m00020", EndRef: "m00024", Tokens: 1_000},
+	}
+	// 只要 2000 → 前两段合并成一段就够。
+	plan := planCompaction(ranges, 2_000)
+	if len(plan) != 1 || plan[0].StartRef != "m00001" || plan[0].EndRef != "m00009" {
+		t.Fatalf("plan = %+v, want 一段 m00001..m00009", plan)
+	}
+	// 需要 3000 → 第三段与前两段不相邻（m00009 → m00020 有空洞），不能合并。
+	plan = planCompaction(ranges, 3_000)
+	if len(plan) != 2 || plan[1].StartRef != "m00020" || plan[1].EndRef != "m00024" {
+		t.Fatalf("plan = %+v, want 两段且第二段从 m00020 起", plan)
+	}
+	// need <= 0 视为「只要第一段」。
+	plan = planCompaction(ranges, 0)
+	if len(plan) != 1 || plan[0].EndRef != "m00005" {
+		t.Fatalf("plan = %+v, want 只取第一段", plan)
+	}
 }
 
 // 上下文超限后必须「压缩 + 用更小的 max_tokens 重试一次」，而不是把 400
@@ -228,6 +273,126 @@ func TestRunRecoversFromContextOverflow(t *testing.T) {
 	}
 	if users != 1 {
 		t.Fatalf("用户消息出现 %d 次，want 1", users)
+	}
+}
+
+// preflight：发请求前就把装不下的历史折掉（对齐上游 preflightCompressIfNeeded）。
+//
+// 关键不是「会不会折」，而是**折在请求之前**：after-step 检查盖不到「恢复一个
+// 本来就长的会话」或「粘贴一大段」这两类——那两次的请求都已经发出去了。
+func TestPreflightCompactsBeforeSend(t *testing.T) {
+	var kinds []string
+	p := &stubProvider{fn: func(req Request) (*AssistantMessage, error) {
+		kinds = append(kinds, req.Purpose)
+		if req.Purpose == PurposeSummarize {
+			return reply("## Goal\n历史已压缩"), nil
+		}
+		return reply("ok"), nil
+	}}
+	a := newTestAgent(t, p, func(o *Options) {
+		o.Model = Model{Provider: "test", ID: "m", ContextWindow: 24_000, MaxOutputTokens: 2_000}
+		o.ContextWindow = 24_000
+	})
+	fillContext(t, a, 120)
+	if !a.payloadOverflowsWindow() {
+		t.Fatalf("测试前提：估算 %d 应当已经装不下窗口 %d", a.inputPressure(), a.opts.ContextWindow)
+	}
+	before := a.ContextTokens()
+
+	if _, err := a.Run(context.Background(), "继续"); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(kinds) == 0 || kinds[0] != PurposeSummarize {
+		t.Fatalf("第一次模型调用应当是 preflight 摘要，实际 %v", kinds)
+	}
+	if got := a.ContextTokens(); got >= before {
+		t.Fatalf("压缩后估算没有下降: %d → %d", before, got)
+	}
+}
+
+// 装得下就不该触发 preflight（不能把估算偏高变成“每轮先摘要一次”）。
+func TestPreflightSkippedWhenItFits(t *testing.T) {
+	var kinds []string
+	p := &stubProvider{fn: func(req Request) (*AssistantMessage, error) {
+		kinds = append(kinds, req.Purpose)
+		return reply("ok"), nil
+	}}
+	a := newTestAgent(t, p, func(o *Options) { o.ContextWindow = 1_000_000 })
+	fillContext(t, a, 5)
+	if a.payloadOverflowsWindow() {
+		t.Fatalf("测试前提：估算 %d 不该溢出 1M 窗口", a.inputPressure())
+	}
+	if _, err := a.Run(context.Background(), "hi"); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	for _, k := range kinds {
+		if k == PurposeSummarize {
+			t.Fatalf("装得下时不该调摘要，调用序列 %v", kinds)
+		}
+	}
+}
+
+// 关掉自动压缩就不能偷偷压（ACP 客户端会显式关掉）。
+func TestPreflightRespectsDisableAutoCompact(t *testing.T) {
+	var summaries int
+	p := &stubProvider{fn: func(req Request) (*AssistantMessage, error) {
+		if req.Purpose == PurposeSummarize {
+			summaries++
+			return reply("## Goal\n摘要"), nil
+		}
+		return reply("ok"), nil
+	}}
+	a := newTestAgent(t, p, func(o *Options) {
+		o.ContextWindow = 24_000
+		o.Model = Model{Provider: "test", ID: "m", ContextWindow: 24_000, MaxOutputTokens: 2_000}
+		o.DisableAutoCompact = true
+	})
+	fillContext(t, a, 120)
+	if _, err := a.Run(context.Background(), "继续"); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if summaries != 0 {
+		t.Fatalf("关掉自动压缩后仍调了 %d 次摘要", summaries)
+	}
+}
+
+// 装不下但没有可压区间：preflight 要静默放过（交给 overflow 重试兑底），
+// 不能变成「请求根本发不出去」或每步一条 error。
+func TestPreflightToleratesNothingToCompact(t *testing.T) {
+	var chats int
+	p := &stubProvider{fn: func(req Request) (*AssistantMessage, error) {
+		if req.Purpose == PurposeSummarize {
+			t.Error("没有可压区间时不该调摘要")
+			return reply("## Goal\n摘要"), nil
+		}
+		chats++
+		return reply("ok"), nil
+	}}
+	a := newTestAgent(t, p, func(o *Options) {
+		o.ContextWindow = 8_000
+		o.Model = Model{Provider: "test", ID: "m", ContextWindow: 8_000, MaxOutputTokens: 1_000}
+	})
+	var errs int
+	a.On(func(ev Event) {
+		if _, ok := ev.(ErrorEvent); ok {
+			errs++
+		}
+	})
+	// 单条大消息：它自己落在保护区里，kernel 拿不出可压区间。
+	if err := a.Push(TextMessage(strings.Repeat("很长的内容", 3_000))); err != nil {
+		t.Fatal(err)
+	}
+	if !a.payloadOverflowsWindow() {
+		t.Fatalf("测试前提：估算 %d 应当装不下 8k 窗口", a.inputPressure())
+	}
+	if _, err := a.Run(context.Background(), "继续"); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if chats == 0 {
+		t.Fatal("请求应当照常发出")
+	}
+	if errs != 0 {
+		t.Fatalf("没有可压区间不是错误，却发了 %d 条 ErrorEvent", errs)
 	}
 }
 
