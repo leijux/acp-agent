@@ -38,6 +38,13 @@ type DB struct {
 	tx       *sql.Tx // current active transaction (nil = no transaction)
 	path     string
 	readOnly bool
+	// embedModel is the embedding model that query vectors belong to. When
+	// set, only vectors with the same model participate in cosine scoring:
+	// vectors from another model (or from before the column existed) are
+	// skipped so a model switch degrades to keyword recall instead of
+	// silently scoring 0 against incompatible dimensions.
+	// Empty means "no filtering" (no embedding configured, or a test store).
+	embedModel string
 	// Lazily prepared by the active transaction, which closes them on commit
 	// or rollback. InTransaction clears both pointers before another call.
 	txInsertInsight *sql.Stmt
@@ -46,6 +53,14 @@ type DB struct {
 
 // IsReadOnly returns true if the database was opened in read-only mode.
 func (db *DB) IsReadOnly() bool { return db.readOnly }
+
+// SetEmbeddingModel declares which embedding model future vectors belong to
+// and restricts vector reads to rows produced by that same model. An empty
+// model disables the filter (keyword-only mode).
+func (db *DB) SetEmbeddingModel(model string) { db.embedModel = model }
+
+// EmbeddingModel returns the model that vector reads are filtered by.
+func (db *DB) EmbeddingModel() string { return db.embedModel }
 
 // execer returns the active transaction if set, otherwise the raw connection.
 func (db *DB) execer() dbExecer {
@@ -281,7 +296,11 @@ func Open(dataDir string) (*DB, error) {
 	dbPath := filepath.Join(dataDir, "mnemon.db")
 	// mmap lets cold reads skip a syscall and a copy per page; recall's random
 	// edge and insight reads are where a cold open spends its time.
-	conn, err := sql.Open("sqlite", dbPath+"?_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=mmap_size(268435456)")
+	// busy_timeout lets a second process wait for the single writer instead of
+	// failing recall/remember with SQLITE_BUSY; _txlock=immediate takes the
+	// write lock at BEGIN so a read-then-write transaction cannot deadlock on
+	// lock upgrade when several processes share the store.
+	conn, err := sql.Open("sqlite", dbPath+"?_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=mmap_size(268435456)&_pragma=busy_timeout(5000)&_txlock=immediate")
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
 	}
@@ -373,6 +392,14 @@ CREATE INDEX IF NOT EXISTS idx_oplog_created ON oplog(created_at);
 	// Phase 2 migration: add last_accessed_at column
 	if err := addColumnIfNotExists(db.conn, `ALTER TABLE insights ADD COLUMN last_accessed_at TEXT`); err != nil {
 		return fmt.Errorf("add last_accessed_at: %w", err)
+	}
+
+	// Records which embedding model produced a row's vector. Rows written
+	// before this column existed keep '' and are treated as unusable once a
+	// model is configured, so changing MNEMON_EMBED_MODEL cannot silently
+	// compare vectors from different spaces.
+	if err := addColumnIfNotExists(db.conn, `ALTER TABLE insights ADD COLUMN embedding_model TEXT NOT NULL DEFAULT ''`); err != nil {
+		return fmt.Errorf("add embedding_model: %w", err)
 	}
 
 	// Retention grace is based on when a row entered this store, not its

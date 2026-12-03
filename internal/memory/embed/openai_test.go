@@ -144,6 +144,9 @@ func TestOpenAIEmbedWithoutKey(t *testing.T) {
 	defer srv.Close()
 
 	t.Setenv("MNEMON_EMBED_ENDPOINT", srv.URL+"/v1")
+	// A key configured on the developer machine must not leak into this case:
+	// the test is about what the client sends when no key is configured.
+	t.Setenv("MNEMON_EMBED_API_KEY", "")
 	c := NewClient()
 	vec, err := c.Embed("hello")
 	if err != nil {

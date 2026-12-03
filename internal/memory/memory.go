@@ -84,6 +84,16 @@ func Open(dir string) (*Store, error) {
 	if os.Getenv("MNEMON_EMBED_ENDPOINT") != "" || os.Getenv("ACP_AGENT_MEMORY_EMBED") != "" {
 		s.embedder = embed.NewClientWithModel("")
 		s.embedOK = s.embedder.Available()
+		if s.embedOK {
+			// 声明本进程的向量属于哪个模型：库里的向量按模型过滤，换模型后
+			// 旧向量自动退出余弦计算（降级为关键词），而不是静默算成 0 分。
+			db.SetEmbeddingModel(s.embedder.Model())
+			// 另一个进程可能用不同目录/库，但同一个库只能有一种模型；不一致时
+			// 记录一次，便于排查“明明配了向量却召回不到”的情况。
+			if other := db.StoredEmbeddingModel(); other != "" && other != s.embedder.Model() {
+				db.LogOp("embed-model-mismatch", "", fmt.Sprintf("库内向量模型=%s，当前=%s（旧向量已跳过）", other, s.embedder.Model()))
+			}
+		}
 	}
 	return s, nil
 }
@@ -278,7 +288,7 @@ func (s *Store) Remember(ctx context.Context, in RememberInput) (*RememberResult
 			return fmt.Errorf("写入记忆: %w", ierr)
 		}
 		if embeddingBlob != nil {
-			if ierr := s.db.UpdateEmbedding(insight.ID, embeddingBlob); ierr != nil {
+			if ierr := s.db.UpdateEmbeddingWithModel(insight.ID, embeddingBlob, s.embedder.Model()); ierr != nil {
 				return fmt.Errorf("写入嵌入: %w", ierr)
 			}
 			embedded = true
@@ -586,6 +596,11 @@ type Status struct {
 	Edges       int    `json:"edges"`
 	MaxInsights int    `json:"max_insights"`
 	Embeddings  bool   `json:"embeddings"`
+	// EmbeddingModel is the model that vector reads are restricted to.
+	EmbeddingModel string `json:"embedding_model"`
+	// StaleEmbeddings counts active rows holding a vector from another model;
+	// they are skipped by recall and need re-remembering to rejoin the pool.
+	StaleEmbeddings int `json:"stale_embeddings"`
 }
 
 // Status 读取统计。
@@ -614,6 +629,12 @@ func (s *Store) Status(ctx context.Context) (Status, error) {
 	if total, embedded, eerr := s.db.EmbeddingStats(); eerr == nil {
 		st.Embedded = embedded
 		_ = total
+	}
+	if s.embedOK {
+		st.EmbeddingModel = s.embedder.Model()
+		if stale, eerr := s.db.CountStaleEmbeddings(); eerr == nil {
+			st.StaleEmbeddings = stale
+		}
 	}
 	return st, nil
 }

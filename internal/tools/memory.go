@@ -282,7 +282,10 @@ func (t *MemoryTool) status(ctx context.Context) (Result, error) {
 	}
 	embed := "关闭（关键词 + 图召回）"
 	if st.Embeddings {
-		embed = fmt.Sprintf("开启（%d/%d 条有向量）", st.Embedded, st.Active)
+		embed = fmt.Sprintf("开启（%d/%d 条有向量，模型 %s）", st.Embedded, st.Active, st.EmbeddingModel)
+		if st.StaleEmbeddings > 0 {
+			embed += fmt.Sprintf("；%d 条来自旧模型，已跳过", st.StaleEmbeddings)
+		}
 	}
 	text := fmt.Sprintf("活跃 %d / 上限 %d，已删除 %d，边 %d\n向量：%s\n库文件：%s",
 		st.Active, st.MaxInsights, st.Deleted, st.Edges, embed, st.Path)

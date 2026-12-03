@@ -790,17 +790,66 @@ func (db *DB) GetStats() (*InsightStats, error) {
 }
 
 // UpdateEmbedding stores an embedding vector for an insight.
+// The vector is recorded without a model name, which means it will not be
+// scored once a model is configured; use UpdateEmbeddingWithModel instead.
 func (db *DB) UpdateEmbedding(id string, blob []byte) error {
+	return db.UpdateEmbeddingWithModel(id, blob, "")
+}
+
+// UpdateEmbeddingWithModel stores a vector together with the model that
+// produced it. Vector reads compare embedding_model against the configured
+// model, so a model switch stops scoring incompatible vectors instead of
+// comparing vectors from different embedding spaces.
+func (db *DB) UpdateEmbeddingWithModel(id string, blob []byte, model string) error {
 	_, err := db.execer().Exec(
-		`UPDATE insights SET embedding = ?, updated_at = ? WHERE id = ?`,
-		blob, time.Now().UTC().Format(time.RFC3339), id)
+		`UPDATE insights SET embedding = ?, embedding_model = ?, updated_at = ? WHERE id = ?`,
+		blob, model, time.Now().UTC().Format(time.RFC3339), id)
 	return err
+}
+
+// embeddingFilter returns the SQL predicate and arguments that restrict vector
+// reads to the configured model. An empty model disables filtering.
+func (db *DB) embeddingFilter() (string, []any) {
+	if db.embedModel == "" {
+		return "", nil
+	}
+	return " AND embedding_model = ?", []any{db.embedModel}
+}
+
+// CountStaleEmbeddings counts active rows whose vector came from another model
+// (including rows written before the column existed). These are skipped by
+// recall, so surfacing the number keeps a model switch from being silent.
+func (db *DB) CountStaleEmbeddings() (int, error) {
+	if db.embedModel == "" {
+		return 0, nil
+	}
+	var n int
+	err := db.execer().QueryRow(
+		`SELECT count(*) FROM insights WHERE deleted_at IS NULL AND embedding IS NOT NULL AND embedding_model <> ?`,
+		db.embedModel).Scan(&n)
+	return n, err
+}
+
+// StoredEmbeddingModel reports the model recorded on the store's newest
+// vectors. Empty means the store has no model-tagged vectors yet (fresh store,
+// or rows written before the column existed).
+func (db *DB) StoredEmbeddingModel() string {
+	var m sql.NullString
+	err := db.execer().QueryRow(
+		`SELECT embedding_model FROM insights WHERE embedding IS NOT NULL AND embedding_model <> '' ORDER BY created_at DESC LIMIT 1`).Scan(&m)
+	if err != nil {
+		return ""
+	}
+	return m.String
 }
 
 // GetEmbedding returns the raw embedding blob for an insight.
 func (db *DB) GetEmbedding(id string) ([]byte, error) {
 	var blob []byte
-	err := db.execer().QueryRow(`SELECT embedding FROM insights WHERE id = ? AND deleted_at IS NULL`, id).Scan(&blob)
+	filter, args := db.embeddingFilter()
+	queryArgs := append([]any{id}, args...)
+	err := db.execer().QueryRow(
+		`SELECT embedding FROM insights WHERE id = ? AND deleted_at IS NULL`+filter, queryArgs...).Scan(&blob)
 	if err != nil {
 		return nil, err
 	}
@@ -812,12 +861,15 @@ type EmbeddedInsight struct {
 	ID        string
 	Content   string
 	Embedding []byte
+	Model     string
 }
 
-// GetAllEmbeddings returns all active insights that have embeddings.
+// GetAllEmbeddings returns all active insights that have embeddings produced by
+// the configured model (all embeddings when no model is configured).
 func (db *DB) GetAllEmbeddings() ([]EmbeddedInsight, error) {
+	filter, args := db.embeddingFilter()
 	rows, err := db.execer().Query(
-		`SELECT id, content, embedding FROM insights WHERE deleted_at IS NULL AND embedding IS NOT NULL`)
+		`SELECT id, content, embedding, embedding_model FROM insights WHERE deleted_at IS NULL AND embedding IS NOT NULL`+filter, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -826,7 +878,7 @@ func (db *DB) GetAllEmbeddings() ([]EmbeddedInsight, error) {
 	var results []EmbeddedInsight
 	for rows.Next() {
 		var e EmbeddedInsight
-		if err := rows.Scan(&e.ID, &e.Content, &e.Embedding); err != nil {
+		if err := rows.Scan(&e.ID, &e.Content, &e.Embedding, &e.Model); err != nil {
 			return nil, err
 		}
 		if len(e.Embedding) > 0 {
@@ -837,10 +889,12 @@ func (db *DB) GetAllEmbeddings() ([]EmbeddedInsight, error) {
 }
 
 // ScanEmbeddings streams embeddings one at a time via callback, avoiding full-slice allocation.
+// Only vectors from the configured model are streamed.
 // The callback returns true to continue scanning, false to stop early.
 func (db *DB) ScanEmbeddings(fn func(id string, blob []byte) bool) error {
+	filter, args := db.embeddingFilter()
 	rows, err := db.execer().Query(
-		`SELECT id, embedding FROM insights WHERE deleted_at IS NULL AND embedding IS NOT NULL`)
+		`SELECT id, embedding FROM insights WHERE deleted_at IS NULL AND embedding IS NOT NULL`+filter, args...)
 	if err != nil {
 		return err
 	}
@@ -860,12 +914,15 @@ func (db *DB) ScanEmbeddings(fn func(id string, blob []byte) bool) error {
 	return rows.Err()
 }
 
-// EmbeddingStats returns total insights and how many have embeddings.
+// EmbeddingStats returns total insights and how many hold a vector usable with
+// the configured model (all embeddings when no model is configured).
 func (db *DB) EmbeddingStats() (total int, embedded int, err error) {
 	if err := db.execer().QueryRow(`SELECT COUNT(*) FROM insights WHERE deleted_at IS NULL`).Scan(&total); err != nil {
 		return 0, 0, fmt.Errorf("count active insights: %w", err)
 	}
-	if err := db.execer().QueryRow(`SELECT COUNT(*) FROM insights WHERE deleted_at IS NULL AND embedding IS NOT NULL`).Scan(&embedded); err != nil {
+	filter, args := db.embeddingFilter()
+	if err := db.execer().QueryRow(
+		`SELECT COUNT(*) FROM insights WHERE deleted_at IS NULL AND embedding IS NOT NULL`+filter, args...).Scan(&embedded); err != nil {
 		return 0, 0, fmt.Errorf("count embedded insights: %w", err)
 	}
 	return total, embedded, nil
