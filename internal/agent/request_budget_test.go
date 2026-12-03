@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -224,6 +225,25 @@ func TestPlanCompactionMergesAdjacent(t *testing.T) {
 	plan = planCompaction(ranges, 0)
 	if len(plan) != 1 || plan[0].EndRef != "m00005" {
 		t.Fatalf("plan = %+v, want 只取第一段", plan)
+	}
+}
+
+// 上限必须把「正在累积的最后一段」算进去：旧写法只数已闭合的 out，
+// 区间全是空洞时能切出 maxCompactSpans+1 段（多一次摘要调用）。
+func TestPlanCompactionRespectsSpanCap(t *testing.T) {
+	ranges := make([]kernel.NudgeRange, 0, 20)
+	for i := 0; i < 20; i++ {
+		start := i*10 + 1
+		ranges = append(ranges, kernel.NudgeRange{
+			StartRef: fmt.Sprintf("m%05d", start),
+			EndRef:   fmt.Sprintf("m%05d", start+4),
+			Tokens:   1_000,
+		})
+	}
+	// 相邻两段的引用差 10（中间空 5 个）→ 谁也不能合并，本该切成 20 段。
+	plan := planCompaction(ranges, 1_000_000)
+	if len(plan) != maxCompactSpans {
+		t.Fatalf("plan = %d 段，want %d（上限含最后一段）", len(plan), maxCompactSpans)
 	}
 }
 

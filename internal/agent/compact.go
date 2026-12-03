@@ -593,7 +593,8 @@ func firstFailure(err error, n int) error {
 //   - 只在**引用相邻**（next.startRef == cur.endRef+1）时合并：跨过 gap 的
 //     区间会盖住保护区/活跃块，kernel 会整批拒。
 //   - 累计 tokens 达到 need 就停手（need <= 0 视为「只要第一段」）。
-//   - 最多 maxCompactSpans 段，避免一次压缩花掉太多摘要调用。
+//   - 最多 maxCompactSpans 段（**包含**正在累积的最后一段），避免一次压缩
+//     花掉太多摘要调用。
 func planCompaction(ranges []kernel.NudgeRange, need int) []kernel.Range {
 	if len(ranges) == 0 {
 		return nil
@@ -605,13 +606,18 @@ func planCompaction(ranges []kernel.NudgeRange, need int) []kernel.Range {
 	curTokens := ranges[0].Tokens
 	var out []kernel.Range
 	for _, r := range ranges[1:] {
-		if curTokens >= need || len(out) >= maxCompactSpans {
+		if curTokens >= need {
 			break
 		}
 		if refOrdinal(r.StartRef) == refOrdinal(cur.EndRef)+1 {
 			cur.EndRef = r.EndRef
 			curTokens += r.Tokens
 			continue
+		}
+		// 不相邻：当前段到此为止，另起一段。out 里的段 + cur 才是总数，
+		// 所以这里要按 len(out)+1 判上限（旧写法漏算了 cur，能多切一段）。
+		if len(out)+1 >= maxCompactSpans {
+			break
 		}
 		out = append(out, cur)
 		cur = kernel.Range{StartRef: r.StartRef, EndRef: r.EndRef}
