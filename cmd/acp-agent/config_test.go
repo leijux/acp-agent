@@ -354,3 +354,73 @@ func TestMCPConfigEnv(t *testing.T) {
 		t.Fatalf("flag 应覆盖环境变量，得到 %q", cfg.MCPConfig)
 	}
 }
+
+// config.json 的 memory.embedding 要桥接成 MNEMON_EMBED_*：不依赖系统环境变量
+// 也能启用记忆向量。
+func TestMemoryEmbeddingFromConfig(t *testing.T) {
+	useConfigFile(t, `{
+		"provider": "deepseek",
+		"model": "deepseek-flash",
+		"memory": {
+			"embedding": {
+				"endpoint": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+				"model": "text-embedding-v4",
+				"apiKey": "sk-from-file",
+				"dimensions": 1024
+			}
+		}
+	}`)
+	// 开发机可能已经配了这些变量，先清空；t.Setenv 负责在用例结束时恢复。
+	for _, k := range []string{
+		"MNEMON_EMBED_ENDPOINT", "MNEMON_EMBED_MODEL", "MNEMON_EMBED_API_KEY",
+		"MNEMON_EMBED_DIMENSIONS", "MNEMON_EMBED_PROTOCOL", "MNEMON_EMBED_KEEP_ALIVE",
+	} {
+		t.Setenv(k, "")
+	}
+
+	cfg, err := LoadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.applyEnv()
+	cfg.applyMemoryEnv()
+
+	if got := os.Getenv("MNEMON_EMBED_ENDPOINT"); got != "https://dashscope.aliyuncs.com/compatible-mode/v1" {
+		t.Fatalf("endpoint = %q", got)
+	}
+	if got := os.Getenv("MNEMON_EMBED_MODEL"); got != "text-embedding-v4" {
+		t.Fatalf("model = %q", got)
+	}
+	if got := os.Getenv("MNEMON_EMBED_API_KEY"); got != "sk-from-file" {
+		t.Fatalf("apiKey = %q", got)
+	}
+	if got := os.Getenv("MNEMON_EMBED_DIMENSIONS"); got != "1024" {
+		t.Fatalf("dimensions = %q", got)
+	}
+}
+
+// 环境变量仍然优先；空的 env 视为未设，文件值补齐（与 web 配置一致）。
+func TestMemoryEmbeddingEnvWinsOverConfig(t *testing.T) {
+	useConfigFile(t, `{
+		"memory": {"embedding": {
+			"endpoint": "https://from-file/v1",
+			"model": "file-model"
+		}}
+	}`)
+	t.Setenv("MNEMON_EMBED_ENDPOINT", "https://from-env/v1")
+	t.Setenv("MNEMON_EMBED_MODEL", "")
+
+	cfg, err := LoadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.applyEnv()
+	cfg.applyMemoryEnv()
+
+	if got := os.Getenv("MNEMON_EMBED_ENDPOINT"); got != "https://from-env/v1" {
+		t.Fatalf("环境变量应优先，得到 %q", got)
+	}
+	if got := os.Getenv("MNEMON_EMBED_MODEL"); got != "file-model" {
+		t.Fatalf("空 env 应由配置文件补齐，得到 %q", got)
+	}
+}

@@ -360,6 +360,8 @@ func run() error {
 	}
 	// 环境变量覆盖配置文件（flag 在后面覆盖它俩）
 	cfg.applyEnv()
+	// 记忆向量：配置文件里的 memory.embedding 桥接成 MNEMON_EMBED_*（env 优先）
+	cfg.applyMemoryEnv()
 	// flag 覆盖配置（优先级最高）
 	cfg.applyFlags(f)
 

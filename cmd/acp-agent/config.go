@@ -49,6 +49,10 @@ type Config struct {
 	MCPJSON string `json:"mcpJSON,omitempty"`
 	// Web 配置 web_search / web_fetch 的后端（缺省用 DuckDuckGo，无需 key）。
 	Web *web.Config `json:"web,omitempty"`
+	// Memory 配置持久记忆（mnemon）的向量服务。memory 包按环境变量读参数，
+	// 这里在启动时把它们桥接成环境变量（见 applyMemoryEnv），
+	// 所以「环境变量 > 配置文件」的优先级不变。
+	Memory *MemoryConfig `json:"memory,omitempty"`
 	// Segmenter 选中文分词器：空/gse（默认，真词典）/ rune（单字 + bigram 回退）。
 	// gse 只带简体词表，需要带 `segmenter ne` tag 的构建（`task build:full`），
 	// 二进制比轻量版多约 1.4MB。没有命令行开关：默认就是 gse，要降级只能靠这里。
@@ -101,6 +105,28 @@ type Config struct {
 	// hadInlineJSON 记录 --mcp-json 是否由调用方给出：mergePiExtensions 会把
 	// 扩展合并进 MCPJSON，事后再看 MCPJSON 无法区分「用户传的」与「扩展来的」。
 	hadInlineJSON bool
+}
+
+// MemoryConfig 是记忆（mnemon）的配置。
+type MemoryConfig struct {
+	Embedding *EmbeddingConfig `json:"embedding,omitempty"`
+}
+
+// EmbeddingConfig 描述记忆向量服务。字段与 MNEMON_EMBED_* 环境变量一一对应：
+// 两边都写时环境变量优先，配置文件只是把它们集中到一处。
+type EmbeddingConfig struct {
+	// Endpoint 是服务基址，例如 https://dashscope.aliyuncs.com/compatible-mode/v1。
+	Endpoint string `json:"endpoint,omitempty"`
+	// Model 是模型名，例如 text-embedding-v4。
+	Model string `json:"model,omitempty"`
+	// APIKey 以 Bearer 发送（Ollama 协议不发）。
+	APIKey string `json:"apiKey,omitempty"`
+	// Dimensions 非零时随请求发送 dimensions。
+	Dimensions int `json:"dimensions,omitempty"`
+	// Protocol：ollama | openai；空表示按端点自动判定（路径以 /v1 结尾 = openai）。
+	Protocol string `json:"protocol,omitempty"`
+	// KeepAlive 只对 Ollama 协议生效，空 = 30m 默认。
+	KeepAlive string `json:"keepAlive,omitempty"`
 }
 
 const (
@@ -210,6 +236,33 @@ func (c *Config) applyEnv() {
 		c.SegmenterExpand = v
 	}
 	c.applyWebEnv()
+}
+
+// applyMemoryEnv 把 config.json 里的记忆向量配置桥接成 memory 包读取的环境
+// 变量。memory 包（internal/memory）只认 MNEMON_EMBED_*，这样配置文件与环境
+// 变量两条路都能用，且「环境变量 > 配置文件」的优先级不变：同名变量已经有
+// 值时配置文件不覆盖（空的 env 视为未设，与 web 配置一致）。
+//
+// 调用时机：applyEnv 之后、memory.Open 之前。
+func (c *Config) applyMemoryEnv() {
+	if c.Memory == nil || c.Memory.Embedding == nil {
+		return
+	}
+	e := c.Memory.Embedding
+	set := func(key, val string) {
+		if val == "" || os.Getenv(key) != "" {
+			return
+		}
+		_ = os.Setenv(key, val)
+	}
+	set("MNEMON_EMBED_ENDPOINT", e.Endpoint)
+	set("MNEMON_EMBED_MODEL", e.Model)
+	set("MNEMON_EMBED_API_KEY", e.APIKey)
+	set("MNEMON_EMBED_PROTOCOL", e.Protocol)
+	set("MNEMON_EMBED_KEEP_ALIVE", e.KeepAlive)
+	if e.Dimensions > 0 {
+		set("MNEMON_EMBED_DIMENSIONS", strconv.Itoa(e.Dimensions))
+	}
 }
 
 // applyWebEnv 应用 web 相关环境变量。
