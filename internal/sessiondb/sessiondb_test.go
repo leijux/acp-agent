@@ -2,7 +2,9 @@ package sessiondb
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/leijux/acp-agent/internal/agent"
@@ -174,5 +176,41 @@ func TestSaveRejectsEmptyID(t *testing.T) {
 	d := openTest(t)
 	if err := d.Save("", "/p", "t", 0, []byte("{}")); err == nil {
 		t.Fatal("空 id 应报错")
+	}
+}
+
+// 同一个工作目录的不同写法必须能互相查回来：root 是分区键，写法不一致就会
+// 「库在、会话也在，-c 却报没有历史」。尾斜杠与 `.` 段靠 filepath.Clean 归一，
+// 两个平台都能测。
+func TestRootSpellingIsNormalized(t *testing.T) {
+	d := openTest(t)
+	sep := string(os.PathSeparator)
+	base := filepath.Join(t.TempDir(), "proj")
+
+	if err := d.SaveSession("s1", base+sep+".", "标题", sessionWith("hi")); err != nil {
+		t.Fatalf("SaveSession: %v", err)
+	}
+	for _, q := range []string{base, base + sep, base + sep + "." + sep} {
+		if id, ok, err := d.Latest(q); err != nil || !ok || id != "s1" {
+			t.Fatalf("Latest(%q) = %q, %v, %v；期望 s1", q, id, ok, err)
+		}
+		if got, err := d.List(q, 10); err != nil || len(got) != 1 || got[0].ID != "s1" {
+			t.Fatalf("List(%q) = %v, %v；期望只有 s1", q, got, err)
+		}
+	}
+}
+
+// Windows 上大小写折叠：cwd 的 `E:\Proj` 与用户手写的 `--root e:\proj`
+// 是同一个项目（Linux 上则是两个目录，不归一）。
+func TestRootCaseFoldedOnWindows(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("只有 Windows 的路径大小写不敏感")
+	}
+	d := openTest(t)
+	if err := d.SaveSession("s1", `D:\Proj`, "t", sessionWith("hi")); err != nil {
+		t.Fatalf("SaveSession: %v", err)
+	}
+	if id, ok, err := d.Latest(`d:\proj`); err != nil || !ok || id != "s1" {
+		t.Fatalf("Latest = %q, %v, %v；大小写不同的同一目录应命中", id, ok, err)
 	}
 }

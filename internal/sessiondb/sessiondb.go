@@ -20,6 +20,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"time"
 
 	"github.com/leijux/acp-agent/internal/agent"
@@ -42,6 +44,26 @@ type Info struct {
 
 // ErrNotFound 表示会话不存在。
 var ErrNotFound = errors.New("sessiondb: 会话不存在")
+
+// normRoot 归一化 root（工作目录）后再当分区键用。
+//
+// 为什么必须归一：`root` 是「这个会话属于哪个项目」的唯一依据，而同一个目录
+// 有多种写法 —— 尾部斜杠、`.` / `..` 段、Windows 上的大小写。不归一的话，
+// 同一个项目换个写法启动就会「库在、会话也在，但 root 列对不上」，表现为
+// `-c` 报「没有可继续的历史会话」（真机踩法：cwd 是 `E:\go\proj`，用户
+// 手写 `--root e:\go\proj`）。
+//
+// 大小写只在 Windows 折叠：Linux 上 `/tmp/A` 与 `/tmp/a` 是两个目录。
+func normRoot(root string) string {
+	if root == "" {
+		return ""
+	}
+	p := filepath.Clean(root)
+	if runtime.GOOS == "windows" {
+		p = strings.ToLower(p)
+	}
+	return p
+}
 
 // DB 是会话库。并发安全（database/sql 负责连接池），可跨 goroutine 使用。
 type DB struct {
@@ -119,10 +141,14 @@ func (d *DB) Close() error { return d.db.Close() }
 
 // Save 写入（或覆盖）一个会话：root 是工作目录，title 是列表页显示的首行，
 // data 是 agent.Session.Encode() 的字节流。
+//
+// root 会经 normRoot 归一后存储：同一目录的不同写法（尾斜杠、Windows 大小写）
+// 必须能被 List/Latest 用另一种写法查回来。
 func (d *DB) Save(id, root, title string, messages int, data []byte) error {
 	if id == "" {
 		return errors.New("sessiondb: 空会话 id")
 	}
+	root = normRoot(root)
 	// 纳秒时间戳：毫秒粒度下「同一毫秒内建的两个会话」会排不出先后。
 	now := time.Now().UnixNano()
 	_, err := d.db.Exec(`
@@ -179,10 +205,13 @@ func (d *DB) Has(id string) bool {
 }
 
 // List 返回某个工作目录下的会话，最近更新的在前。
+//
+// root 走与 Save 同一套 normRoot，所以调用方不必自己对齐写法。
 func (d *DB) List(root string, limit int) ([]Info, error) {
 	if limit <= 0 {
 		limit = 20
 	}
+	root = normRoot(root)
 	rows, err := d.db.Query(`
 SELECT id, root, title, messages, bytes, created_at, updated_at
 FROM sessions WHERE root = ? ORDER BY updated_at DESC, rowid DESC LIMIT ?`, root, limit)
@@ -210,6 +239,7 @@ FROM sessions WHERE root = ? ORDER BY updated_at DESC, rowid DESC LIMIT ?`, root
 // Latest 返回某个工作目录下最近更新的会话 id（没有时 ok=false）。
 func (d *DB) Latest(root string) (string, bool, error) {
 	var id string
+	root = normRoot(root)
 	// rowid 做次级序：同一纳秒内写入的两行也能有稳定先后。
 	err := d.db.QueryRow(`SELECT id FROM sessions WHERE root = ? ORDER BY updated_at DESC, rowid DESC LIMIT 1`, root).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
