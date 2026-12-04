@@ -797,6 +797,24 @@ const autoRecallQueryMaxChars = 200
 // autoRecallMarker 标识注入段。宿主自己也在 prompt 里拼过同一段时不重复注入。
 const autoRecallMarker = "<memory_context>"
 
+// hostInjectedMarkers 是宿主自动注入的系统消息的开头标记（不是用户输入）。
+//
+// 目前只有一种：后台任务完成的唤醒消息（见 cmd/acp-agent/await.go）。
+// 它们不该触发自动召回 —— 「后台命令结束了」不是提问，拿它当检索词基本
+// 召不回东西，而每次召回都是一次 SQLite 查询（配了 embedding 还多一次 HTTP）。
+var hostInjectedMarkers = []string{"<task_notification"}
+
+// isHostInjected 判断输入是不是宿主自动注入的事件消息。
+func isHostInjected(s string) bool {
+	s = strings.TrimSpace(s)
+	for _, m := range hostInjectedMarkers {
+		if strings.HasPrefix(s, m) {
+			return true
+		}
+	}
+	return false
+}
+
 // prepareAutoRecall 在 run 入口召回一次记忆，供本 run 的每个模型请求复用。
 //
 // 失败一律静默跳过：召回是辅助能力，查不到库、嵌入端点掉线都不该让
@@ -805,11 +823,12 @@ func (a *Agent) prepareAutoRecall(ctx context.Context, input Message) {
 	if a.opts.AutoRecall == nil || input == nil {
 		return
 	}
-	query := strings.TrimSpace(TextOf(input))
-	if query == "" {
+	raw := strings.TrimSpace(TextOf(input))
+	if raw == "" || isHostInjected(raw) {
 		return
 	}
-	if r := []rune(query); len(r) > autoRecallQueryMaxChars {
+	query := raw
+	if r := []rune(raw); len(r) > autoRecallQueryMaxChars {
 		query = string(r[:autoRecallQueryMaxChars])
 	}
 	text, err := a.opts.AutoRecall(ctx, query)

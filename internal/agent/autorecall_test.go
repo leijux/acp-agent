@@ -144,3 +144,61 @@ func TestAutoRecallClearedAfterRun(t *testing.T) {
 		t.Fatalf("run 结束后仍残留召回文本: %q", got)
 	}
 }
+
+// 宿主注入的事件消息（后台任务结束的唤醒）不触发召回：
+// 那不是提问，拿它检索只会白花一次 SQLite 查询（有 embedding 还多一次 HTTP）。
+func TestAutoRecallSkippedForHostNotification(t *testing.T) {
+	var mu sync.Mutex
+	var queries []string
+	recall := func(_ context.Context, query string) (string, error) {
+		mu.Lock()
+		queries = append(queries, query)
+		mu.Unlock()
+		return "<memory_context>历史</memory_context>", nil
+	}
+
+	notif := "<task_notification id=\"bash-1\" status=\"exit\" exitCode=0 cursor=29>\nAWAKE-T1-DONE\n</task_notification>\n" +
+		"这条通知来自宿主（自动），不是用户输入：后台命令已结束。"
+
+	t.Run("通知不召回", func(t *testing.T) {
+		a := newTestAgent(t, NewScriptedProvider(reply("好")), func(o *Options) { o.AutoRecall = recall })
+		if _, err := a.Run(context.Background(), notif); err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if len(queries) != 0 {
+			t.Fatalf("通知轮不该召回，收到 query=%q", queries)
+		}
+	})
+
+	t.Run("多条通知拼在一起也不召回", func(t *testing.T) {
+		a := newTestAgent(t, NewScriptedProvider(reply("好")), func(o *Options) { o.AutoRecall = recall })
+		a.prepareAutoRecall(context.Background(), TextMessage(notif+"\n\n"+notif))
+		if got := a.currentAutoRecall(); got != "" {
+			t.Fatalf("不该有召回文本: %q", got)
+		}
+	})
+
+	t.Run("普通输入照旧召回", func(t *testing.T) {
+		a := newTestAgent(t, NewScriptedProvider(reply("好")), func(o *Options) { o.AutoRecall = recall })
+		a.prepareAutoRecall(context.Background(), TextMessage("  帮我看下这个 bug  "))
+		if got := a.currentAutoRecall(); !strings.Contains(got, "历史") {
+			t.Fatalf("普通输入应召回: %q", got)
+		}
+	})
+}
+
+// 通知里提到 task_notification 但不在开头时，仍然当普通输入处理
+// （用户自己贴了这段文本，也不该被静默跳过）。
+func TestIsHostInjectedOnlyMatchesPrefix(t *testing.T) {
+	if isHostInjected("  帮我看下 <task_notification 是什么格式") {
+		t.Error("中间出现的标记不该算宿主注入")
+	}
+	if !isHostInjected("\n\n<task_notification id=\"x\">…") {
+		t.Error("开头（允许前导空白）应算宿主注入")
+	}
+	if isHostInjected("") {
+		t.Error("空串不算")
+	}
+}

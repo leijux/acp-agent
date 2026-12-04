@@ -440,6 +440,10 @@ task test:native        # 用系统 shell 跑同一套 tools 测试
 - **触发点**：`Agent.RunMessages` 入口，用本次用户输入的**前 200 字符**作 query；
   同一 run 的多轮 tool loop 复用这一次结果（`buildRequest` 只读缓存），否则
   每轮工具调用都会重查库、把同一段内容反复塞进上下文。
+- **不召回宿主注入的消息**：`<task_notification>`（后台任务结束的唤醒）不是提问，
+  拿它检索基本召不回东西，而每次召回都是一次 SQLite 查询（配了 embedding 还多一次
+  HTTP）。判定见 `internal/agent/agent.go` 的 `hostInjectedMarkers`（只看开头，
+  用户自己在正文里贴这段文本不受影响）。
 - **注入位置**：system prompt **末尾**的 `<memory_context>` 段（模型对末尾更敏感）。
   返回空串就不拼（不留个空段），宿主 prompt 里已有标记则跳过（不重复注入）。
 - **上限**：最多 5 条，单条压成一行并截到 200 字符，整体截到 1500 字符（≈1k
