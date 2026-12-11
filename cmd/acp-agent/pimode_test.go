@@ -615,13 +615,18 @@ func TestJSONModeEndToEnd(t *testing.T) {
 		t.Errorf("最终结果不该再写进人读通道: %q", human.String())
 	}
 
-	// 5) 会话写回本项目的会话库，下一次运行能恢复。
-	loaded, err := a.store.load(a.sessID)
+	// 5) 会话已写回调用方给的 transcript，下一次运行能靠它恢复。
+	// 注意：Pi 模式（--mode json + .jsonl）不再往库里存副本（见 sessionFileOnly）——
+	// 库里这份反而是“迟早会旧掉”的第二份真相，所以这里直接验文件。
+	loaded, err := agent.LoadSession(sessPath)
 	if err != nil {
-		t.Fatalf("加载会话失败: %v", err)
+		t.Fatalf("从 transcript 恢复会话失败: %v", err)
 	}
 	if len(loaded.Messages()) == 0 {
-		t.Fatal("会话文件没有内容，续跑会丢上下文")
+		t.Fatal("transcript 没有内容，续跑会丢上下文")
+	}
+	if a.store.has(a.sessID) {
+		t.Errorf("Pi 模式不该再往库里存一份（id=%q）", a.sessID)
 	}
 }
 
@@ -943,6 +948,94 @@ func TestLoadOrResetSession_EmptyFileIsFresh(t *testing.T) {
 	}
 	if _, gotID, err := loadOrNewSession(Config{Session: path}, false); err != nil || gotID != "transcript" {
 		t.Fatalf("空文件应当当新会话：id=%q err=%v", gotID, err)
+	}
+}
+
+// TestJSONModeSessionFileIsLive：Pi 契约里 --session 那个 JSONL 是**活 transcript**。
+// 编排列器冷启动先建一个空文件，之后每轮都传同一路径。我们对它只读不写的话，
+// 它永远是空的 → 下一轮又是个全新会话（用户看到的「失忆」：问过 a/b，回复 a 时
+// 已经不知道 a 是什么）。这里跑两轮（两个 app = 两次进程），钉住三件事：
+//   - 第一轮跑完文件必须被回写；
+//   - 第二轮从文件恢复后，能看见第一轮的提问；
+//   - 这种组合下库里不存副本（B 方案：历史只由文件承载）。
+func TestJSONModeSessionFileIsLive(t *testing.T) {
+	useTempData(t)
+	dir := t.TempDir()
+	target := filepath.Join(dir, "hello.txt")
+	if err := os.WriteFile(target, []byte("你好，世界\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	srv, _ := fakeModel(t, target)
+
+	sessPath := filepath.Join(dir, "transcript.jsonl")
+	if err := os.WriteFile(sessPath, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var events bytes.Buffer
+	cfg := Config{
+		Provider:    "deepseek",
+		Model:       "deepseek-chat",
+		Root:        dir,
+		Permissions: permAuto,
+		MaxTurns:    5,
+		Session:     sessPath,
+		// 真正的 -p --mode json：事件流不能打到测试进程的 stdout。
+		JSONMode: true,
+		JSONOut:  &events,
+	}
+
+	// 第 1 轮。
+	a1, _ := newTestApp(t, cfg, srv.URL)
+	if err := a1.runOnce(context.Background(), "读 hello.txt 并总结"); err != nil {
+		t.Fatalf("第 1 轮: %v", err)
+	}
+	st, err := os.Stat(sessPath)
+	if err != nil {
+		t.Fatalf("会话文件不见了: %v", err)
+	}
+	if st.Size() == 0 {
+		t.Fatal("第 1 轮跑完 transcript 还是空文件（这样第 2 轮只能从零开始）")
+	}
+	if newSessionStore(dir).has("transcript") {
+		t.Fatal("Pi 模式（--mode json + --session JSONL）不该再往库里存一份")
+	}
+
+	// 第 2 轮：同一个文件，模拟下一轮进程。
+	a2, _ := newTestApp(t, cfg, srv.URL)
+	var firstUser string
+	for _, m := range a2.sess.Messages() {
+		if um, ok := m.(*agent.UserMessage); ok {
+			firstUser = agent.TextOf(um)
+			break
+		}
+	}
+	if !strings.Contains(firstUser, "读 hello.txt 并总结") {
+		t.Fatalf("第 2 轮看不到第 1 轮的历史（失忆）：条数=%d 首条用户消息=%q",
+			len(a2.sess.Messages()), firstUser)
+	}
+}
+
+// sessionFileOnly 的判据：只有「Pi 兼容模式 + .jsonl 路径」才不写库。TUI/CLI
+// 显式 --session 仍然要写（那边 -r / -c 在用库）；Pi 模式传的是会话 id 时也要写
+// （那时库就是唯一存储）。
+func TestSessionFileOnly(t *testing.T) {
+	const jsonl = "/tmp/s.jsonl"
+	cases := []struct {
+		name string
+		cfg  Config
+		want bool
+	}{
+		{"json + 文件", Config{JSONMode: true, Session: jsonl}, true},
+		{"rpc + 文件", Config{RPCMode: true, Session: jsonl}, true},
+		{"json + 无会话", Config{JSONMode: true}, false},
+		{"json + 会话 id", Config{JSONMode: true, Session: "session-1"}, false},
+		{"CLI + 文件（TUI 在用库）", Config{Session: jsonl}, false},
+		{"CLI + 会话 id", Config{Session: "session-1"}, false},
+	}
+	for _, c := range cases {
+		if got := sessionFileOnly(c.cfg); got != c.want {
+			t.Errorf("%s: sessionFileOnly = %v, want %v", c.name, got, c.want)
+		}
 	}
 }
 

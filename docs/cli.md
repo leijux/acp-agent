@@ -200,14 +200,16 @@ billion-context 的 `sessions/index.db` 同构）：
 - 升级兼容：老目录里的 `*.jsonl` 在第一次打开库时自动导入（导完改名为
   `*.migrated`）；升级前平铺在 `sessions/` 下的旧文件只在本项目还没有会话时接上。
 - `--session <ref>` 显式指定时绕过上面的自动分配：`ref` 是会话 id（如
-  `session-20261203-…`）或旧版 `.jsonl` 路径（存在就当场导入库里）。
+  `session-20261203-…`）或 `.jsonl` 路径（Pi 契约里的**活 transcript**：
+  存在就先读进来（非 Pi 模式还会导一份到库里），跑完再把整份会话写回该文件 —— 编排器下一轮
+  只认这个文件）。
 
 ```bash
 acp-agent -c                   # 接本项目最近一次会话（交互界面与 -p 行为一致）
 acp-agent -r                   # 列出本项目会话，敲编号选一个
 acp-agent -r 2                 # 直接选第 2 条（1 = 最近）
 acp-agent -r session-2026…     # 非数字 = 会话 id，等价 --session
-acp-agent --session ./x.jsonl  # 旧版文件：导入库后继续用
+acp-agent --session ./x.jsonl  # 文件即 transcript：读它，跑完也写回它
 ```
 
 `-r` 与 `--session` 互斥（同时给报错）；给 `-r` 时 `-c` 被忽略（`-r` 更具体）。
@@ -361,7 +363,7 @@ echo "把 go.mod 的 Go 版本升到 1.28" \
 |---|---|
 | `-p` / `--print` | 无值开关：后面紧跟**已知 flag**（或没有参数）时按「从 stdin 读 prompt」处理，等价 `-p -`；手打 `-p "任务"`、以及以 `-` 开头的 prompt（如 markdown 列表）原样当值 |
 | `--mode json` | stdout 只输出事件流（`terminal.quiet` 强制打开，人读日志全走 stderr）；**必须同时给 `-p`**，否则直接报错——不然会掉进交互界面，两种输出撞在同一个 stdout 上 |
-| `--session <路径>` | 原样复用：文件已存在（哪怕是空文件，编排器冷启动会先建）就加载，运行完写回同一路径 |
+| `--session <路径>` | 原样复用：文件已存在（哪怕是空文件，编排器冷启动会先建）就加载，运行完写回同一路径。**Pi 模式下它就是会话的唯一存储**：不再往 SQLite 库写副本（因此也不进 `-r` 列表）；TUI/CLI 显式 `--session` 仍然入库 |
 | `--model <provider>/<id>` | 目录里的选择器，前缀是已知端点时自动拆成 provider + model；**但只在没指定 provider（或前缀就是当前 provider）时才拆** —— `openrouter` 的模型 ID 天生带斜杠（`openai/gpt-5`），无脑拆会静默换端点、换计费 |
 | `--thinking <level>` | 同 `--thinking` |
 | `--skill <path>` | 显式加载这几份技能（可重复；值可指 SKILL.md 或目录）。Multica MUL-8421 起就这么下发 per-agent 技能（Pi 1.x 不信任项目目录，所以不再靠 `.pi/skills` 目录发现）。**给了 `--skill` 后不再扫 `.pi/skills`**，`.agents/skills` 照旧 |

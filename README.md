@@ -91,15 +91,30 @@ acp-agent -mcp-status                 # 连 MCP server 并列出工具
 
 ## 作为库使用
 
+模块外直接 import `pkg/agent`（门面：接线、默认值、生命周期）与 `pkg/provider`（多模型客户端）：
+
 ```go
-prov := provider.NewOpenAI(provider.OpenAIConfig{APIKey: key, BaseURL: "https://api.deepseek.com"})
-reg, _ := tools.DefaultRegistry(tools.Options{Policy: tools.Policy{Root: "."}})
-ag := agent.New(agent.Options{
-	Provider: prov, Model: provider.ResolveModel("deepseek", "deepseek-flash"),
-	Registry: reg, Session: agent.NewSession(),
-})
-res, err := ag.Run(ctx, "解释 internal/kernel 的压缩算法")
+import "github.com/leijux/acp-agent/pkg/agent"
+
+c, err := agent.New(agent.Config{Name: "deepseek", WorkDir: "."}) // key 取 DEEPSEEK_API_KEY
+if err != nil { return err }
+defer c.Close()                                            // 必调：回收后台 bash/子代理
+out, err := c.Ask(ctx, "解释 internal/kernel 的压缩算法")
 ```
+
+要点：默认 `Permission=readonly`（SDK 不假设有人盯终端）、自动压缩开、`delegate` 关（要开就在
+`ToolOptions.Subagent` 里给 runner）。自定义工具、自定义 Provider、流式回调（`Hub`）与逐事件转发
+（`OnEvent`/`On`）都留了口子；`Agent() / Session() / Registry()` 是下钻逃生口。
+`cmd/acp-agent` 自己也走 `pkg/agent`，两边只有一套接线。
+
+只要多模型客户端：
+
+```go
+cl, err := provider.New(provider.Options{Name: "moonshot"})
+msg, err := cl.Complete(ctx, agent.Request{ /* 复用同一套消息类型 */ })
+```
+
+内核可直接用（加载 400KB 的压缩引擎）：
 
 ```go
 k, _ := kernel.New()
@@ -142,8 +157,10 @@ internal/provider/  OpenAI 兼容流式客户端、SSE、重试、模型注册�
 internal/mcp/       MCP 客户端（官方 go-sdk，只用 tools 子集）
 internal/web/       web_search / web_fetch 后端（duckduckgo/searxng/tavily/brave/exa）
 internal/proc/      跨平台子进程树回收（Unix 进程组 / Windows Job Object）
-cmd/acp-agent/      可执行程序（TUI / -p / --acp / 子代理自举）
+pkg/agent/             给模块外的 SDK 门面：Config/New/Chat、权限、别名、Hub
+pkg/provider/       可独立使用的多模型客户端门面（端点/模型表、Complete/Stream）
+cmd/acp-agent/      可执行程序（TUI / -p / --acp / 子代理自举；接线走 pkg/agent）
 cmd/verify-kernel/  全链路验证（内嵌 bundle + 与 Node 的 hash 比对）
 ```
 
-仓库里的 `.md` 只放 `docs/`：kernel · tools · agent（Pi 语义对照）· skills · acp · mcp · cli。
+仓库里的 `.md` 只放 `docs/`：kernel · tools · agent（Pi 语义对照）· skills · acp · mcp · cli · pkg（SDK 设计稿与实现状态）。

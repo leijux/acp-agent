@@ -31,9 +31,10 @@ import (
 	"github.com/leijux/acp-agent/internal/mcp"
 	"github.com/leijux/acp-agent/internal/memory"
 	"github.com/leijux/acp-agent/internal/provider"
-	"github.com/leijux/acp-agent/internal/skills"
 	"github.com/leijux/acp-agent/internal/tools"
 	"github.com/leijux/acp-agent/internal/tui"
+	// 对外包名就是 agent；这里用别名避开 internal/agent。
+	pkgagent "github.com/leijux/acp-agent/pkg/agent"
 )
 
 // errFlagsReported 表示解析失败已经打印过一行提示，main 不要再重复。
@@ -523,6 +524,9 @@ type app struct {
 	cfg    Config
 	prov   agent.Provider
 	agent  *agent.Agent
+	// chat 是 pkg/agent 装好的门面：技能/工具集/权限门禁/Executor/上下文
+	// 都在它手里，close 时用它统一回收后台资源。
+	chat   *pkgagent.Chat
 	reg    *tools.Registry
 	rawReg *tools.Registry // 未被本地 guard 包裹的原始 registry（ACP 模式用）
 	mcp    *mcp.Manager
@@ -543,6 +547,9 @@ type app struct {
 	await   *awaitSupervisor
 	sess    *agent.Session
 	sessID  string
+	// sessFile 是 --session 给出的 JSONL 路径（Pi 契约里的活 transcript）。
+	// 非空时每轮结束都要把会话写回去：下一轮的唯一进口就是它。
+	sessFile string
 	store   sessionStore
 	term    *terminal
 	started time.Time
@@ -604,81 +611,14 @@ func newApp(ctx context.Context, cfg Config, prov agent.Provider, model agent.Mo
 	// 构造失败（如 tavily 缺 key）时降级为关闭，而不是拦住整个启动。
 	searchProvider, fetchProvider, webUsable := buildWebProviders(cfg, term.humanOut())
 
-	// 技能默认读规范布局（.agents/skills）与 Pi 私有布局（.pi/skills）——
-	// 后者是编排器下发 per-agent 技能的唯一天道（见 docs/skills.md）。
-	skillSet := skills.Discover(skills.Options{
-		Root:       cfg.Root,
-		ExtraPaths: cfg.Skills,
-		Files:      cfg.SkillFiles,
-		Disabled:   cfg.DisableSkills,
-		NoPiDirs:   cfg.NoPiSkills,
-		NoBuiltin:  cfg.NoBuiltinSkills,
-	})
-
 	// 持久记忆：一个进程一份，ACP 会话重建工具集时复用。
 	memStore := openMemory(cfg, term.humanOut())
-
-	reg, bashMgr := tools.DefaultRegistry(tools.Options{
-		Policy: tools.Policy{
-			Root: cfg.Root, MaxReadBytes: 2 << 20,
-			// 写网络（fetch 非 GET/HEAD）只在 auto 下放行：js 不是改动型工具，
-			// ask 下放行就等于绕过了 bash 那条确认路径。
-			AllowNetworkWrite: mode == modeAuto,
-			AllowScriptWrite:  mode == modeAuto,
-		},
-		// auto 模式已全部放行，root 边界只会让模型绕道 bash（bash 的命令
-		// 本身不受 Root 约束）；ask/readonly 保留边界。
-		AllowOutside: mode == modeAuto,
-		MaxParallel:  8,
-		Disable:      registryDisable(cfg, webUsable),
-		Subagent:     runner,
-		Search:       searchProvider,
-		Fetch:        fetchProvider,
-		Skills:       skillSet.Skills,
-		Memory:       memStore,
-		// 只有 TUI 能「自己开一轮」，所以只有它开启等待/唤醒：
-		// ACP、--mode json|rpc、一次性 -p 都没有唤醒手段，开了就是丢结果。
-		AwaitWakeUp: tuiMode,
-		// 输出压缩：默认关，开了才载入过滤器（见 internal/snip）。
-		FilterOutput: cfg.FilterOutput,
-		FilterDirs:   cfg.FilterDirs,
-	})
-	if memStore != nil {
-		// 库句柄挂在 app 级 registry 上：进程退出时关一次。
-		// 不要把这个 cleanup 搬到 ACP 的会话级 registry（newACPSession）——
-		// 库是进程级共享的，一个会话关闭就会把其它会话正在用的库关掉。
-		reg.AddCleanup(func() { _ = memStore.Close() })
-	}
-	// 进程退出时的回收不动手做：后台 bash 与后台子代理都登记在
-	// Registry.AddCleanup 上，会话关闭（ACP）或进程结束时统一跑。
-	// bashMgr 留给 awaitSupervisor：等待中的会话要在后台接着读。
-
-	// MCP 工具在 wrapRegistry **之前**注册，这样远程工具和内置工具一样
-	// 受同一套权限门禁约束（远程工具默认 mutating，必须确认）。
-	mgr, err := connectMCP(ctx, cfg, reg, term, false)
-	if err != nil {
-		return nil, err
-	}
-
-	guarded := wrapRegistry(reg, g)
-	// 关键：Executor 必须持有被门禁包裹的那个 Registry，
-	// 否则工具会绕过权限直接执行。
-	//
-	// 注意 context_* 四个工具由 agent.New 在 wrapRegistry **之后** 注册，
-	// 所以它们不经过这层门禁 —— 这是有意的：它们只读写会话历史，
-	// 不碰文件/进程，压缩又是模型自主的行为（对齐上游主动模式），
-	// 每次弹确认只会碍事。需要人工介入时用 /compact 或关掉主动模式。
-	exec := tools.NewExecutor(guarded, 8)
 
 	sess, sessID, err := loadOrNewSession(cfg, cont)
 	if err != nil {
 		return nil, err
 	}
 
-	contextFiles := agent.DiscoverContextFiles(cfg.Root)
-	if cfg.NoContextFiles {
-		contextFiles = nil
-	}
 	// temperature 用指针表达「是否设置」：0 值不发送，避免覆盖服务端默认。
 	var temperature *float64
 	if cfg.Temperature != 0 {
@@ -686,34 +626,79 @@ func newApp(ctx context.Context, cfg Config, prov agent.Provider, model agent.Mo
 		temperature = &t
 	}
 
-	opts := agent.Options{
-		Provider: prov,
-		Model:    model,
-		Session:  sess,
-		Registry: guarded,
-		Executor: exec,
-		Context: agent.ContextOptions{
-			ContextFiles: contextFiles,
-			Skills:       skillSet.Skills,
-			WorkingDir:   cfg.Root,
+	// 技能发现 → 工具集 → 权限门禁 → Executor → 上下文文件 → agent 的整套
+	// 装配交给 pkg/ai：顺序与默认值只在一处定义（SDK 与 CLI 不会两处漂移）。
+	chat, err := pkgagent.New(pkgagent.Config{
+		Provider:   prov,
+		Model:      model,
+		WorkDir:    cfg.Root,
+		Permission: pkgagent.Permission(permName(mode)),
+		// 终端 guard 有 y/a/n/d 四档 + TUI 询问，SDK 的 Decision 三档表达不了，
+		// 所以用逃生口把 CLI 自己的门禁塞进去（判定规则与 pkg 一致）。
+		WrapRegistry: func(base *tools.Registry) *tools.Registry { return wrapRegistry(base, g) },
+		Skills: pkgagent.SkillOptions{
+			ExtraPaths: cfg.Skills,
+			Files:      cfg.SkillFiles,
+			Disable:    cfg.DisableSkills,
+			NoPiDirs:   cfg.NoPiSkills,
+			NoBuiltin:  cfg.NoBuiltinSkills,
+		},
+		NoContextFile: cfg.NoContextFiles,
+		ToolOptions: &tools.Options{
+			Memory:   memStore,
+			Subagent: runner,
+			Search:   searchProvider,
+			Fetch:    fetchProvider,
+			Disable:  registryDisable(cfg, webUsable),
+			// 只有 TUI 能「自己开一轮」，所以只有它开启等待/唤醒：
+			// ACP、--mode json|rpc、一次性 -p 都没有唤醒手段，开了就是丢结果。
+			AwaitWakeUp: tuiMode,
+			// 输出压缩：默认关，开了才载入过滤器（见 internal/snip）。
+			FilterOutput: cfg.FilterOutput,
+			FilterDirs:   cfg.FilterDirs,
 		},
 		MaxTurns:      cfg.MaxTurns,
-		ContextWindow: model.ContextWindow,
-		ThinkingLevel: cfg.ThinkingLevel,
+		Thinking:      cfg.ThinkingLevel,
 		Temperature:   temperature,
-		// 自动召回：每个 run 入口查一次记忆库（开关见 ACP_AGENT_AUTO_RECALL）。
-		AutoRecall: newAutoRecall(memStore),
+		Session:       sess,
+		AutoRecall:    newAutoRecall(memStore),
+	})
+	if err != nil {
+		return nil, err
 	}
-	a, err := agent.New(opts)
+	// 从这行开始，任何失败都要回收 chat（后台 bash / 子代理已登记在 Registry）。
+	setupOK := false
+	defer func() {
+		if !setupOK {
+			_ = chat.Close()
+		}
+	}()
+
+	reg := chat.BaseRegistry()
+	if memStore != nil {
+		// 库句柄挂在进程级 registry 上：进程退出时关一次。
+		// 不要把这个 cleanup 搬到 ACP 的会话级 registry（newACPSession）——
+		// 库是进程级共享的，一个会话关闭就会把其它会话正在用的库关掉。
+		reg.AddCleanup(func() { _ = memStore.Close() })
+	}
+
+	// MCP 工具注册在**未包装**的 base 上：包装视图是视图不是快照，所以远程
+	// 工具同样受同一套门禁约束（远程工具默认 mutating，必须确认）。
+	//
+	// 注意 context_* 四个工具由 agent.New 在门禁视图上注册，不过那层门禁 ——
+	// 这是有意的：它们只读写会话历史，不碰文件/进程，压缩是模型自主行为。
+	mgr, err := connectMCP(ctx, cfg, reg, term, false)
 	if err != nil {
 		return nil, err
 	}
 
+	a := chat.Agent()
 	ap = &app{
 		cfg:       cfg,
 		prov:      prov,
 		agent:     a,
-		reg:       guarded,
+		chat:      chat,
+		reg:       chat.Registry(),
 		rawReg:    reg,
 		mcp:       mgr,
 		guard:     g,
@@ -721,14 +706,19 @@ func newApp(ctx context.Context, cfg Config, prov agent.Provider, model agent.Mo
 		fetch:     fetchProvider,
 		webUsable: webUsable,
 		mem:       memStore,
-		bash:      bashMgr,
+		bash:      chat.BashManager(),
+		// 注意必须是**未包装**的 registry：Subagents 对 *SubagentOutputTool
+		// 做类型断言，门禁视图把它包成 guardedTool，判定会失败（拿到 nil，
+		// TUI 的等到后台任务完成就全废了）。
 		subagents: tools.Subagents(reg),
-		sess:      sess,
+		sess:      chat.Session(),
 		sessID:    sessID,
+		sessFile:  sessionFile(cfg.Session),
 		store:     newSessionStore(cfg.Root),
 		term:      term,
 		started:   time.Now(),
 	}
+	setupOK = true
 	a.On(ap.renderHandler())
 	if cfg.JSONMode {
 		// stdout 只走事件流：人读的渲染仍由 renderHandler 写 stderr（term.quiet）。
@@ -752,7 +742,7 @@ func (a *app) eventStreamErr() error { return a.jsonSink.Err() }
 func loadOrNewSession(cfg Config, cont bool) (*agent.Session, string, error) {
 	store := newSessionStore(cfg.Root)
 	if cfg.Session != "" {
-		return loadOrResetSession(store, cfg.Session)
+		return loadOrResetSession(store, cfg.Session, !sessionFileOnly(cfg))
 	}
 	if cont {
 		if id := store.latest(); id != "" {
@@ -764,6 +754,28 @@ func loadOrNewSession(cfg Config, cont bool) (*agent.Session, string, error) {
 	return agent.NewSession(), "", nil
 }
 
+// sessionFile 报告 --session 是否指向「活的 transcript 文件」。
+//
+// Pi 的契约里 --session 是一个 JSONL 文件：调用方预先建好，之后每轮用同一路径
+// 恢复会话。所以它不只是导入源，也是我们的落盘目标（app.saveSession 里回写）；
+// 判据与 loadOrResetSession 的分支保持一致。
+func sessionFile(ref string) string {
+	if strings.HasSuffix(ref, ".jsonl") {
+		return ref
+	}
+	return ""
+}
+
+// sessionFileOnly 报告这次运行的历史**只由那个 JSONL 承载**：Pi 兼容模式
+// （--mode json / rpc，编排器驱动）+ 显式给了 .jsonl 路径。
+//
+// 这种组合下会话库是纯冗余：下一轮的唯一入口是文件，库既不被读也不需要写，
+// 写它只为了让会话出现在 `-r` 列表里（见 app.saveSession）。
+// TUI/CLI 显式 --session 不算：那边 `-r` / `-c` 是真在用库。
+func sessionFileOnly(cfg Config) bool {
+	return (cfg.JSONMode || cfg.RPCMode) && sessionFile(cfg.Session) != ""
+}
+
 // loadOrResetSession 加载调用方指定的会话，把「数据坏了」降级成新会话。
 //
 // 编排列器每一轮都会把同一个引用拿回来。以前 LoadSession 一报错就让整个进程
@@ -771,10 +783,14 @@ func loadOrNewSession(cfg Config, cont bool) (*agent.Session, string, error) {
 // 当新会话跑、结果写回同一个 id，下一轮又能 resume。
 //
 // ref 有两种形态：
-//   - 以 .jsonl 结尾：旧用法（一个会话一个文件）。文件在就当场导入库里，
-//     之后以「文件名去掉后缀」作 id —— 迁移路径，不丢历史。
+//   - 以 .jsonl 结尾：Pi 契约里的活 transcript（一个会话一个文件）。文件在就当场
+//     读进来，并导入库里一份（`-r` 列表用）；之后**跑完还会写回这个文件**
+//     （见 app.saveSession），因为下一轮唯一的入口就是它。
 //   - 其他：会话 id。库里没有就当作新会话（写回同一个 id）。
-func loadOrResetSession(store sessionStore, ref string) (*agent.Session, string, error) {
+//
+// importToStore 为 false 时不把读到的文件导一份进库：Pi 兼容模式下由文件
+// 单独承载历史（见 sessionFileOnly），库里不该出现一份迟早会旧掉的副本。
+func loadOrResetSession(store sessionStore, ref string, importToStore bool) (*agent.Session, string, error) {
 	if strings.HasSuffix(ref, ".jsonl") {
 		id := strings.TrimSuffix(filepath.Base(ref), ".jsonl")
 		info, err := os.Stat(ref)
@@ -782,8 +798,14 @@ func loadOrResetSession(store sessionStore, ref string) (*agent.Session, string,
 		case err == nil && !info.IsDir():
 			s, lerr := agent.LoadSession(ref)
 			if lerr == nil {
-				// 导入失败不阻断：本次照旧能跑，下一轮再从文件导入。
-				_ = store.save(id, s)
+				// 空文件（编排器冷启动会先 touch 一个）没有可导入的东西：空会话的
+				// Encode() 是 nil 字节流，写库会撞 NOT NULL 约束，别拿它去覆盖
+				// 库里已有的同名会话。非空才导入。
+				if importToStore && len(s.Messages()) > 0 {
+					if serr := store.save(id, s); serr != nil {
+						fmt.Fprintf(os.Stderr, "警告: 导入会话文件 %s 失败（本轮照旧用文件，下一轮再试）: %v\n", ref, serr)
+					}
+				}
 				return s, id, nil
 			}
 			backup := fmt.Sprintf("%s.corrupt-%d", ref, time.Now().Unix())
@@ -821,6 +843,11 @@ func (a *app) close() {
 	// close 只在进程退出时调用一次；真正的内容落盘逻辑在 saveSession。
 	a.saveSession()
 	closeMCP(a.mcp)
+	// 回收后台 bash / 后台子代理 / 记忆库句柄（cleanup 登记在 Registry 上）。
+	// 必须放在事件与落盘之后：那些收尾还可能要发事件。
+	if a.chat != nil {
+		_ = a.chat.Close()
+	}
 }
 
 // saveSession 在每轮之后落盘，保证异常退出不丢历史。
@@ -836,6 +863,23 @@ func (a *app) saveSession() {
 	if a.sessID == "" {
 		a.sessID = a.store.newID()
 	}
+	// 先回写 --session 指向的 JSONL，再写库：下一轮的**唯一进口**是那个文件
+	// （Pi 契约：调用方预先建好、每轮用同一路径恢复，也只认这个文件）。
+	// 两份之间被 kill 时，宁可让库里少一轮（下一轮 save 会补），也不能让文件
+	// 少一轮 —— 那等于真的丢一轮历史。
+	if a.sessFile != "" {
+		if err := a.sess.Save(a.sessFile); err != nil {
+			fmt.Fprintf(os.Stderr, "警告: 回写会话文件 %s 失败: %v\n", a.sessFile, err)
+		}
+	}
+	// Pi 兼容模式（--mode json / rpc）下，历史已经由那个文件完整承载：库里
+	// 再存一份只会多占一份磁盘，还得维护两份真相 —— 直接不写。
+	// 注意别把这种情况漏掉再去写：那段代码每轮会把整份会话重新编码 + upsert。
+	if sessionFileOnly(a.cfg) {
+		return
+	}
+	// 库是列表/续跑（-c、-r、TUI 历史）的数据源，也让 `.jsonl` 会话出现在列表里。
+	// 与文件内容同源（同一个 Session 各 Encode 一次），不会分叉。
 	if err := a.store.save(a.sessID, a.sess); err != nil {
 		fmt.Fprintf(os.Stderr, "警告: 保存会话失败: %v\n", err)
 	}

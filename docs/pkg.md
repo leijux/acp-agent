@@ -1,4 +1,8 @@
-# pkg/ —— 给外部用户的 Go SDK（设计稿）
+# pkg/ —— 给外部用户的 Go SDK
+
+> **实现状态（P0 已落地）**：`pkg/agent` 与 `pkg/provider` 已实现并被 `cmd/acp-agent`
+> 复用（`newApp` 走 `agent.New`，终端 guard 通过 `Config.WrapRegistry` 注入）。
+> 与本文稿的差异记在 §14。
 
 目标一句话：**让模块外的 Go 程序用 3 行代码拿到一个能读写文件、能跑命令、会自动压缩上下文的 AI**，
 而把 `internal/` 留给「机制」，`pkg/` 只负责「接线」。
@@ -57,9 +61,9 @@
 
 ```
 pkg/
-  ai/            ← 门面：ai.New(ai.Config) → *ai.Chat（90% 用户只需要它）
+  agent/         ← 门面：agent.New(agent.Config) → *agent.Chat（90% 用户只需要它）
   provider/      ← 多模型客户端，可单独当 SDK 用（OpenAI 兼容 + 端点预设 + 重试 + 定价）
-  aitest/        ← 测试替身（ScriptedProvider / 假时钟），让用户能无网测自己的 agent
+  aitest/        ← 测试替身（ScriptedProvider / 假时钟）；P1，尚未实现
 ```
 
 三个包，不做更细的拆分。判据（写进每个 doc.go）：
@@ -67,17 +71,17 @@ pkg/
 > **接线 → pkg；机制 → internal。**
 > pkg 里不出现算法，只出现「谁按什么顺序装配、默认值是什么、生命周期归谁」。
 
-`pkg/ai` 单包而不是 `pkg/ai/{tool,session,...}`：Go 的扩展点靠接口，
+`pkg/agent` 单包而不是 `pkg/agent/{tool,session,...}`：Go 的扩展点靠接口，
 `ai.Tool` 一个别名就够；拆子包只会让用户多写两行 import。
 
 ---
 
-## 4. `pkg/ai` 核心 API
+## 4. `pkg/agent` 核心 API
 
 ### 4.1 最小用法
 
 ```go
-c, err := ai.New(ai.Config{Name: "deepseek", WorkDir: "."}) // APIKey 从 DEEPSEEK_API_KEY 取
+c, err := agent.New(agent.Config{Name: "deepseek", WorkDir: "."}) // APIKey 从 DEEPSEEK_API_KEY 取
 defer c.Close()                                            // 必调：回收后台 bash/子代理
 out, err := c.Ask(ctx, "这个仓库的压缩是怎么触发的？")
 ```
@@ -179,7 +183,7 @@ type ToolRegistry = tools.Registry
 
 **代价要说清**：别名会让 godoc 显示 `internal/...` 类型，等于把内部分支变成事实上的公共契约。
 缓解三条：
-1. 别名清单在白名单文件 `pkg/ai/alias.go` 里，一行一个，review 时只审这张表；
+1. 别名清单在白名单文件 `pkg/agent/alias.go` 里，一行一个，review 时只审这张表；
 2. 非别名（`CompactOptions`、`Hub`、`Permission`…）都是 pkg 自有类型，内部改字段不会漏出去；
 3. `internal/` 里被别名的类型**只许加字段，不许改语义**（写进 CONTRIBUTING 或 doc 注释）。
 
@@ -234,7 +238,7 @@ type Hub struct {
 }
 ```
 
-- Hub 由 `pkg/ai` 把 `agent.Event` 归一化后回调，用户不必 type switch（90% 场景）。
+- Hub 由 `pkg/agent` 把 `agent.Event` 归一化后回调，用户不必 type switch（90% 场景）。
 - `OnEvent` 拿原始事件，ACP/RPC 那种需要逐事件转发的场景走它。
 - handler 在 agent 的调用 goroutine 上同步执行，pkg 不替用户做 channel（否则要么丢事件、要么卡住 run）。
   godoc 里给一段「丢进 buffered channel」的示范。
@@ -279,13 +283,13 @@ provider.ResolveModel("openai", "gpt-5") // → ai.Model
 ```
 
 刻意不做的：不重写 HTTP 层、不发明第二套 message 类型。`ChatRequest.Messages` 用 `[]ai.Message`，
-和 `pkg/ai` 共用一套 = 用户不必在两层之间转换（这也是 §4.4 别名的真实理由）。
+和 `pkg/agent` 共用一套 = 用户不必在两层之间转换（这也是 §4.4 别名的真实理由）。
 
 ---
 
 ## 9. 内部映射表（实现时的对照清单）
 
-| `ai.New` 的动作 | 内部调用 | 备注 |
+| `agent.New` 的动作 | 内部调用 | 备注 |
 |---|---|---|
 | 端点/模型 | `provider.LookupEndpoint` + `Endpoint.ModelFor` | 语义化模型名（`deepseek-flash`）自动换算窗口 |
 | Provider | `provider.NewOpenAI(OpenAIConfig{Kind, Headers, NoStreamUsage})` → `provider.Retry(4)` | 两个都从 Endpoint 透传，漏 `Kind` 会丢思考模式 |
@@ -303,16 +307,16 @@ provider.ResolveModel("openai", "gpt-5") // → ai.Model
 **① 嵌进服务：聊天 + 工具 + 流式推 SSE**
 
 ```go
-c, _ := ai.New(ai.Config{Name: "deepseek", WorkDir: "/srv/repo",
-	Permission: ai.PermAsk, OnPermission: approveViaWebUI,
-	Hub: ai.Hub{OnText: func(d string) { sse.Send(d) }}})
+c, _ := agent.New(agent.Config{Name: "deepseek", WorkDir: "/srv/repo",
+	Permission: agent.PermAsk, OnPermission: approveViaWebUI,
+	Hub: agent.Hub{OnText: func(d string) { sse.Send(d) }}})
 defer c.Close()
 ```
 
 **② CLI**
 
 ```go
-c, _ := ai.New(ai.Config{Name: "deepseek", Permission: ai.PermAsk,
+c, _ := agent.New(agent.Config{Name: "deepseek", Permission: agent.PermAsk,
 	OnPermission: promptOnTTY, MaxTurns: 500})
 res, err := c.Run(ctx, os.Args[1])
 fmt.Print(res.LastAssistant().Text())
@@ -328,7 +332,7 @@ fmt.Println(cl.Chat(ctx, req))
 **④ 只要 loop（自带 Provider / 自带工具）**
 
 ```go
-c, _ := ai.New(ai.Config{Provider: myProvider, Model: "my-model",
+c, _ := agent.New(agent.Config{Provider: myProvider, Model: "my-model",
 	DisableTools: []string{"*"}, Tools: []ai.Tool{myTool}})
 ```
 
@@ -343,7 +347,7 @@ c, _ := ai.New(ai.Config{Provider: myProvider, Model: "my-model",
 2. 自定义 `Tool` 出现在 specs 里；且**经过门禁**：用 `PermReadOnly` 跑它 → 被拒（证明 Executor 拿的是 guarded）。
 3. `Close()` 之后：起一个 `bash: sleep 60`，Close，断言进程已死（证明 cleanup 没丢）。
 4. `PermReadOnly` 下 `write` 返回拒绝文案；`PermAuto` 下同一调用成功（Policy 三个开关的传递）。
-5. 压缩：用 `ai.CompactOptions{}` 默认值 + 小窗口（`Model` 覆盖 8K）跑多轮，断言出现 `session_compact` 事件。
+5. 压缩：用 `agent.CompactOptions{}` 默认值 + 小窗口（`Model` 覆盖 8K）跑多轮，断言出现 `session_compact` 事件。
 6. 测试替身：`aitest.Scripted("hi", toolCall("read", ...), "done")` → 2 轮 Run 结果确定。
    （内部已有 `agent.NewScriptedProvider`，internal/agent/provider.go:136，pkg 只包一层。）
 
@@ -351,7 +355,7 @@ c, _ := ai.New(ai.Config{Provider: myProvider, Model: "my-model",
 
 ## 12. 分期
 
-- **P0（能用）**：`pkg/ai`（Config/New/Ask/Run/Close/权限/别名）+ `pkg/provider`（New/Chat/ChatStream）
+- **P0（能用）**：`pkg/agent`（Config/New/Ask/Run/Close/权限/别名）+ `pkg/provider`（New/Complete/Stream）
   + 上述不变量测试 + `docs/pkg.md` 定稿。
 - **P1（好用）**：`Stream` 迭代器、`Hub`、`ai.NewTool` 函数式工具、会话落盘/续接（`SessionOptions.Path`）、
   `pkg/aitest`。
@@ -364,7 +368,39 @@ c, _ := ai.New(ai.Config{Provider: myProvider, Model: "my-model",
 | 风险 | 对策 |
 |---|---|
 | 别名把 internal 变成事实公共契约 | 白名单文件 + 只加不改；语义变更走 pkg 自有类型 |
-| `cmd/` 与 `pkg/` 两套接线漂移 | 让 `newApp` 复用 `pkg/ai`（吃自己的狗粮）；先在 `cmd` 里加一条「接线一致性」测试对比工具名单 |
+| `cmd/` 与 `pkg/` 两套接线漂移 | 让 `newApp` 复用 `pkg/agent`（吃自己的狗粮）；先在 `cmd` 里加一条「接线一致性」测试对比工具名单 |
 | 默认值分歧（CLI ask vs SDK readonly） | godoc 与 README 都写明理由，别当成 bug 修 |
 | 二进制体积（kernel bundle + moejs） | 压缩是惰性初始化（internal/agent/kernel.go:86），`Compact.Disable` 时不编译 bundle；`-tags "segmenter ne"` 只影响中文召回 |
 | 用户忘 `Close()` | `Close` 幂等 + runtime finalizer 兜底不可靠，改为：`New` 在 `Logf` 缺省时于 GC 前不保证；文档 + 示例每处 `defer` |
+
+---
+
+## 14. 实现记录（P0 落地后与本文稿的差异）
+
+实现见 `pkg/agent`（doc.go 写了判据与默认值）与 `pkg/provider`。与上面设计稿的实质差异：
+
+| 设计稿 | 实际 | 原因 |
+|---|---|---|
+| `Chat.Stream` 返回 `iter.Seq2` | 未做（P1） | 事件已经有 `OnEvent`/`On`/`Hub` 三条路，迭代器属于口味而非能力 |
+| `Chat.Usage()` 自己累计 | 直接用 `agent.TotalUsage()` | internal 已经算好了，门面不该再算一遍 |
+| `Compact{Disable, Model}` 关掉「自动压缩」 | 同时关掉 `DisableContextTools` | 关了就整套压缩都关，否则模型还能主动调 `context_apply`，语义不自洽 |
+| 权限只有三档 `Decision` | 加 `Config.WrapRegistry` 逃生口 | cmd/acp-agent 的终端 guard 有 y/a/n/d 四档 + TUI 询问，三档表达不了 |
+| `Config.Tools` 追加工具 | 同左，且重名报错 | `tools.Registry.Register` 本来就是报错语义，门面不改成覆盖 |
+| `ToolOptions` 只作兜底 | 语义已收紧 | 权限相关字段（`Policy.Allow*`、`AllowOutside`）**总是**由 `Permission` 推出：调用方不能随手推翻权限档位；其余字段（Memory/Subagent/Search/Fetch/AwaitWakeUp/Filter*/Disable）原样使用 |
+| `delegate` 默认可注册 | 默认摘掉 | 没给 `SubagentRunner` 时它调用必失败，注册只会诱发无效重试 |
+| `Config.Hub` 的 `OnToolEnd` 拿归一化结果 | 直接给 `*ToolResultMessage` | 少一层类型转换，模型侧消息本来就是宿主需要的 |
+
+`cmd/acp-agent` 吃自己狗粮的方式：`newApp` 里唯一的 `agent.New` 调用（**接线顺序只在一处定义**），
+然后从 `Chat` 取回 `Agent() / Registry() / BaseRegistry() / BashManager() / Session()` 填入 `app`。
+ACP 会话（`acp_sessions.go`）**没有**改走 `pkg/agent`：那条路径用未包装的 registry（权限由 ACP
+客户端的确认 UI 负责），与 pkg 的门面语义不同，强行统一反而会把两层权限叠在一起。
+
+### 包名
+
+包名与目录都是 `pkg/agent`（`agent.New(agent.Config{…})`）。pkg 内部要 import
+`internal/agent`，两者同名，所以内部统一用别名 `coreagent`（`alias.go` 里
+`type Message = coreagent.Message` 那层对用户不可见）。`cmd/acp-agent` 里也是
+同样的冲突（它本来就 import `internal/agent`），所以那边把 pkg 起名为 `pkgagent`。
+
+回归测试：`pkg/agent/agent_test.go` 钉住「工具名单 / 自定义工具过门禁 / readonly 拒 / ask 无回调拒 /
+DecisionAlways 记忆 / Close 幂等 / Reset 保留接线 / Hub 与原始事件 / 未知 Permission 早失败」。

@@ -90,8 +90,12 @@ func (a *app) buildSpecIn(root, role string) (acp.SubagentSpec, error) {
 		command = exe
 	}
 
-	args := []string{"--acp", "--no-color", "--root", root}
-	// 子代理只用 kernel 的压缩与 provider，不落主会话文件。
+	// --no-session：子代理只用 kernel 的压缩与 provider，不落任何会话。
+	// 光“不传 --session”不够：子进程继承父进程环境（internal/acp 里是
+	// append(os.Environ(), …)），父进程的 ACP_AGENT_SESSION 会漏进来，
+	// 于是子代理跑完会把父会话的 transcript 覆盖成自己的（--session 是活文件，
+	// 每轮会回写）。
+	args := []string{"--acp", "--no-color", "--no-session", "--root", root}
 	if a.cfg.Provider != "" {
 		args = append(args, "--provider", a.cfg.Provider)
 	}

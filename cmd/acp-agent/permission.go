@@ -9,6 +9,8 @@ import (
 	"sync"
 
 	"github.com/leijux/acp-agent/internal/tools"
+	// 对外包名就是 agent；这里用别名避开 internal/agent。
+	pkgagent "github.com/leijux/acp-agent/pkg/agent"
 )
 
 // permMode 决定工具调用是否需要人工确认。
@@ -33,6 +35,18 @@ func parsePermMode(s string) (permMode, error) {
 		return modeReadonly, nil
 	default:
 		return modeAsk, fmt.Errorf("未知 permissions 值 %q（可选 ask/auto/readonly）", s)
+	}
+}
+
+// permName 把内部档位翻成 pkg/ai 的公开字符串（两边取值一致，只是类型不同）。
+func permName(m permMode) string {
+	switch m {
+	case modeAuto:
+		return string(pkgagent.PermAuto)
+	case modeReadonly:
+		return string(pkgagent.PermReadOnly)
+	default:
+		return string(pkgagent.PermAsk)
 	}
 }
 
