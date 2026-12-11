@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 func renderMD(t *testing.T, chunks ...string) string {
@@ -387,5 +389,53 @@ func TestMDTableWithDoubleBacktickCode(t *testing.T) {
 	}
 	if w0, w2 := displayWidth(lines[1]), displayWidth(lines[3]); w0 != w2 {
 		t.Fatalf("列宽不一致（量宽与渲染不同源）：%d vs %d\n%s", w0, w2, got)
+	}
+}
+
+// TestMDTableRowsSameWidth 钉住「表格每行的终端显示宽度完全一致」。
+//
+// 表格是唯一靠自己算宽度画边框的地方，差 1 列就是肉眼可见的错位：
+// 早先这里用自制 runeWidth 判宽（✓ ★ ⚠ 算 2 列但终端只有 1 列，🚀 算 1 列
+// 但终端是 2 列），于是含这些字符的行一行短一列、一行长一列，右边框全歪，
+// 超宽的那行还会被 TUI 的 wrapLine 硬折行 —— 右边框单独掉到下一行。
+//
+// 宽度断言特意用 ansi.StringWidth（TUI 折行用的同一标准），不用 displayWidth：
+// 后者正是被测对象，拿它自证没有意义。
+func TestMDTableRowsSameWidth(t *testing.T) {
+	src := "| 状态 | 说明 |\n|---|---|\n" +
+		"| ✓ 完成 | 跑通了编译 |\n" +
+		"| ★ 收藏 | 只是备选 |\n" +
+		"| 🚀 上线 | 发布到生产 |\n" +
+		"| ⚠ 注意 | 需要回滚 |\n"
+	out := stripANSI(renderMDColorCols(t, 120, src))
+	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+	if len(lines) != 8 {
+		t.Fatalf("表格应有 8 行（上下边框+表头+分隔+4 行数据），实际 %d:\n%s", len(lines), out)
+	}
+	want := ansi.StringWidth(lines[0])
+	for i, ln := range lines {
+		if got := ansi.StringWidth(ln); got != want {
+			t.Fatalf("第 %d 行宽 %d，期望 %d（边框会歪）:\n%s", i+1, got, want, out)
+		}
+	}
+}
+
+// TestMDTableDashDataRowSurvives：`| - | - |` 这种「值为空」的数据行不能被
+// 当成分隔行吞掉。分隔行只可能是表格第二行（GFM 语法），这也是它与数据行
+// 唯一的可靠区别。
+func TestMDTableDashDataRowSurvives(t *testing.T) {
+	src := "| 键 | 值 |\n|---|---|\n| - | - |\n| timeout | - |\n"
+	out := stripANSI(renderMDColorCols(t, 120, src))
+	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+	// 上边框 + 表头 + 分隔 + 2 行数据 + 下边框
+	if len(lines) != 6 {
+		t.Fatalf("数据行被吞了（应 6 行，实际 %d）:\n%s", len(lines), out)
+	}
+	if !strings.Contains(out, "timeout") {
+		t.Fatalf("timeout 行不见了:\n%s", out)
+	}
+	// 真正的分隔行仍然生效：表头下面那条 ├┼┤
+	if !strings.Contains(out, "├") {
+		t.Fatalf("分隔线没画出来:\n%s", out)
 	}
 }

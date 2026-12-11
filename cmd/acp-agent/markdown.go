@@ -2,6 +2,8 @@ package main
 
 import (
 	"strings"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 // mdRenderer 把流式 Markdown 增量渲染成终端输出。
@@ -461,17 +463,20 @@ func (m *mdRenderer) flushTable() {
 		parsed []row
 		aligns []mdAlign
 	)
-	for _, raw := range rows {
+	for idx, raw := range rows {
 		cells := splitTableRow(raw)
-		if a, ok := parseTableAligns(cells); ok {
-			if aligns == nil {
+		// 分隔行只可能是**第二行**（GFM 语法），这是区分它与「数据行恰好是 -」
+		// 的唯一可靠依据：`| - | - |` 作为表头分隔合法，作为数据行（值为空）也常见。
+		// 早先只按「每格都是 -/ colon」判定，于是表格里 `| - | - |` 那行会整行消失，
+		// 还顺手把上一行误标成表头。
+		if idx == 1 {
+			if a, ok := parseTableAligns(cells); ok {
 				aligns = a
+				if n := len(parsed); n > 0 {
+					parsed[n-1].header = true
+				}
+				continue
 			}
-			// 分隔行紧跟在表头之后：把上一行标成表头。
-			if n := len(parsed); n > 0 {
-				parsed[n-1].header = true
-			}
-			continue
 		}
 		plain := make([]string, len(cells))
 		for i, c := range cells {
@@ -632,6 +637,9 @@ func fitTableWidth(widths []int, limit int) []int {
 }
 
 // truncDisplay 按显示宽度截断，末尾补省略号。
+//
+// 走 ansi.Truncate：宽字符不会被切成半个（半个汉字在终端里会把后续列全顶歪），
+// 零宽字符（ZWJ / 变体选择符）也不会被当成 1 列算进去。
 func truncDisplay(s string, max int) string {
 	if max <= 0 {
 		return ""
@@ -639,18 +647,10 @@ func truncDisplay(s string, max int) string {
 	if displayWidth(s) <= max {
 		return s
 	}
-	var b strings.Builder
-	w := 0
-	for _, r := range s {
-		rw := runeWidth(r)
-		if w+rw > max-1 { // 留 1 列给省略号
-			break
-		}
-		b.WriteRune(r)
-		w += rw
+	if max == 1 {
+		return "…"
 	}
-	b.WriteString("…")
-	return b.String()
+	return ansi.Truncate(s, max, "…")
 }
 
 // splitTableRow 把 `| a | b |` 拆成 [a, b]。
@@ -691,36 +691,16 @@ func parseTableAligns(cells []string) ([]mdAlign, bool) {
 	return out, true
 }
 
-// displayWidth 返回终端显示宽度：CJK / 全角 / emoji 算 2 列，其余 1 列。
+// displayWidth 返回终端显示宽度。
+//
+// 直接用 ansi.StringWidth（go-runewidth）：表格的宽度不仅要喂给要自己补空白的
+// 这份代码，还要与 TUI 的折行（internal/tui 的 wrapLine 也走 ansi）一致。
+// 早先这里自己写了一张区间表，结果两边不一致，表格直接歪：
+//
+//	✓ ✗ ★ ⚠ ⚙  自算 2、实际 1  → 该格多补 1 空格，右边框右移
+//	🚀 🛠 🎬    自算 1、实际 2  → 该行超宽，TUI 硬折行，右边框掉到下一行
+//
+// 表格是唯一靠「算宽度」画边框的地方，差 1 列就是肉眼可见的错位。
 func displayWidth(s string) int {
-	w := 0
-	for _, r := range s {
-		w += runeWidth(r)
-	}
-	return w
-}
-
-func runeWidth(r rune) int {
-	switch {
-	case r == 0:
-		return 0
-	case r == 0x200D, r == 0xFE0F, r == 0xFE0E: // ZWJ / 变体选择符
-		return 0
-	case r < 0x1100:
-		return 1
-	case r <= 0x115F, // Hangul Jamo 初声
-		r >= 0x2600 && r <= 0x27BF,   // 杂项符号与 Dingbats（✅ ❌ 等按 emoji 呈现）
-		r >= 0x2B00 && r <= 0x2BFF,   // ⬛ ⭐
-		r >= 0x2E80 && r <= 0xA4CF,   // CJK 部首、汉字、假名、韩文兼容
-		r >= 0xAC00 && r <= 0xD7A3,   // Hangul 音节
-		r >= 0xF900 && r <= 0xFAFF,   // CJK 兼容汉字
-		r >= 0xFE30 && r <= 0xFE6F,   // CJK 兼容形式
-		r >= 0xFF00 && r <= 0xFF60,   // 全角 ASCII
-		r >= 0xFFE0 && r <= 0xFFE6,   // 全角符号
-		r >= 0x1F300 && r <= 0x1F64F, // emoji
-		r >= 0x1F900 && r <= 0x1F9FF,
-		r >= 0x20000 && r <= 0x3FFFD: // CJK 扩展 B+
-		return 2
-	}
-	return 1
+	return ansi.StringWidth(s)
 }
