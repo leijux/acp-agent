@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -157,22 +158,29 @@ func mapResult(res *sdkmcp.CallToolResult) tools.Result {
 			size += len(v.Text)
 
 		case *sdkmcp.ImageContent:
-			if len(v.Data) > maxImageBytes {
+			// SDK 的 ImageContent.Data 是**解码后的原始图片字节**：wire 上的
+			// base64 在反序列化时已经被 json 层解掉（go-sdk content.go 的
+			// wireContent.Data 是 []byte）。所以必须重新编码再往下传 ——
+			// 早先直接 string(v.Data) 把二进制当 base64 拼进 data: URL，
+			// 上游一律 400 "Invalid base64 data"，而且坏载荷进了会话历史后
+			// 每一轮重放都会再炸一次。
+			data := base64.StdEncoding.EncodeToString(v.Data)
+			if len(data) > maxImageBytes {
 				blocks = append(blocks, tools.Block{
 					Kind: tools.KindText,
 					Text: fmt.Sprintf("[image %s 已丢弃：%d 字节，超过单张上限 %d]",
-						v.MIMEType, len(v.Data), maxImageBytes),
+						v.MIMEType, len(data), maxImageBytes),
 				})
 				size += 64
 				break
 			}
 			blocks = append(blocks, tools.Block{
 				Kind:     tools.KindImage,
-				Data:     string(v.Data),
+				Data:     data,
 				MIMEType: v.MIMEType,
 			})
 			// 图片体积也要记账，否则「总输出多大」这个数完全失真。
-			size += len(v.Data)
+			size += len(data)
 
 		case *sdkmcp.AudioContent:
 			blocks = append(blocks, tools.Block{
@@ -230,7 +238,8 @@ func resourceBlock(r *sdkmcp.ResourceContents) tools.Block {
 		return tools.Block{Kind: tools.KindText, Text: fmt.Sprintf("--- %s ---\n%s", r.URI, r.Text)}
 	case len(r.Blob) > 0:
 		if strings.HasPrefix(r.MIMEType, "image/") {
-			return tools.Block{Kind: tools.KindImage, Data: string(r.Blob), MIMEType: r.MIMEType}
+			// Blob 和 ImageContent.Data 一样是原始字节，装进 Data 前要编码。
+			return tools.Block{Kind: tools.KindImage, Data: base64.StdEncoding.EncodeToString(r.Blob), MIMEType: r.MIMEType}
 		}
 		return tools.Block{
 			Kind: tools.KindText,

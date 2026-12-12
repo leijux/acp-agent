@@ -1,6 +1,8 @@
 package mcp
 
 import (
+	"bytes"
+	"encoding/base64"
 	"strings"
 	"testing"
 
@@ -57,7 +59,38 @@ func TestMapResultKeepsNormalImage(t *testing.T) {
 	if len(out.Content) != 1 || out.Content[0].Kind != tools.KindImage {
 		t.Fatalf("正常图片被丢弃: %+v", out.Content)
 	}
-	if out.Content[0].MIMEType != "image/jpeg" || len(out.Content[0].Data) != len(data) {
+	if out.Content[0].MIMEType != "image/jpeg" {
+		t.Fatalf("MIME 被改写: %q", out.Content[0].MIMEType)
+	}
+	got, err := base64.StdEncoding.DecodeString(out.Content[0].Data)
+	if err != nil {
+		t.Fatalf("图片 Data 不是合法 base64: %v", err)
+	}
+	if !bytes.Equal(got, data) {
 		t.Fatalf("图片内容被破坏")
+	}
+}
+
+// TestMapResultEncodesRawImageBytes 回归：SDK 给的 Data 是原始二进制，
+// 不是 base64 文本。直接 string(v.Data) 会得到非法 base64 载荷，上游 400。
+func TestMapResultEncodesRawImageBytes(t *testing.T) {
+	raw := []byte("\x89PNG\r\n\x1a\n") // PNG 魔数：绝不是合法 base64
+	out := mapResult(&sdkmcp.CallToolResult{
+		Content: []sdkmcp.Content{
+			&sdkmcp.ImageContent{Data: raw, MIMEType: "image/png"},
+		},
+	})
+	if len(out.Content) != 1 || out.Content[0].Kind != tools.KindImage {
+		t.Fatalf("图片被丢弃: %+v", out.Content)
+	}
+	if out.Content[0].Data == string(raw) {
+		t.Fatalf("原始二进制被当成 base64 直接透传")
+	}
+	got, err := base64.StdEncoding.DecodeString(out.Content[0].Data)
+	if err != nil {
+		t.Fatalf("Data 不是合法 base64: %v", err)
+	}
+	if !bytes.Equal(got, raw) {
+		t.Fatalf("往返后内容不一致: % x", got)
 	}
 }
