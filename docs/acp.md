@@ -186,6 +186,33 @@ LLM 往返可以忽略；实测本地假 provider 下 delegate 往返 **19ms**�
 
 `subagentKindMutates` 把未知的 `toolKind` 一律当改动型处理（宁可多问一次）。
 
+### 角色 → 行为边界（`--role`）
+
+`delegate` 的 `agent` 参数（`worker` / `researcher` / `reviewer` / `oracle` / `planner`）
+原来只是个**标签**：子进程拿到的只有任务文本，角色名不进 prompt，于是五个角色的
+行为完全一样。现在多一条链路：
+
+```
+主进程 buildSpecIn   ──args: --role worker──▶  子进程 Config.Role
+                                                  │
+                                     internal/agent.RolePrompt(role)
+                                                  │
+                          ContextOptions.ExtraInstructions → system prompt 末尾
+```
+
+- `internal/agent/roles.go` 是唯一的角色表：`Roles()`（与 `tools.DefaultAgentRoles`
+  同源，防漂移）、`RolePrompt(name)`、`KnownRole(name)`；
+- 每个角色都带两条硬约束：**看不到主会话历史**（缺信息就按假设继续并列出假设）、
+  **不许自己建/切 worktree**（隔离方式由主 agent 决定，见
+  [subagent-scheduling.md](subagent-scheduling.md) D8）；
+- 空角色（主 agent 自己）与未知角色都退化成「无额外指令」；
+  但 `buildSpecIn` 对未知角色**报错**（静默忽略会变成「叫 worker 但行为和主 agent
+  一样」的怪状态）。
+
+改角色表时注意：`worker` 要能改文件、`researcher` 只读、`reviewer` 只评不改、
+`oracle` 只判断、`planner` 只出计划 —— 这是 prompt 层的约束，**不是权限层的**
+（子进程固定 `--permissions ask`，真要强制只读得另配）。
+
 ## 图片（两条入口）
 
 图片从客户端进来和从工具返回，走的是两套规则：

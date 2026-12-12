@@ -359,3 +359,38 @@ func TestSubagentDoneShowsSummary(t *testing.T) {
 		t.Fatalf("预览不应包含第二行:\n%s", text)
 	}
 }
+
+// TestBuildSpecInjectsRole 角色名字必须真的传到子进程：否则 worker 和 reviewer
+// 跑起来一模一样（只是日志不同），「角色」就是个假标签。
+func TestBuildSpecInjectsRole(t *testing.T) {
+	root := t.TempDir()
+	a := &app{cfg: Config{Root: root}}
+
+	spec, err := a.buildSpecIn(root, "reviewer")
+	if err != nil {
+		t.Fatalf("buildSpecIn: %v", err)
+	}
+	joined := strings.Join(spec.Args, " ")
+	if !strings.Contains(joined, "--role reviewer") {
+		t.Fatalf("args 里没有 --role reviewer: %v", spec.Args)
+	}
+
+	// 主 agent 自己启动时不带角色，不能凭空多出 --role。
+	main, err := a.buildSpecIn(root, "")
+	if err != nil {
+		t.Fatalf("buildSpecIn(空角色): %v", err)
+	}
+	if strings.Contains(strings.Join(main.Args, " "), "--role") {
+		t.Fatalf("空角色不该传 --role: %v", main.Args)
+	}
+}
+
+// TestBuildSpecRejectsUnknownRole：未知角色直接失败，不能静默当成普通 agent
+// （那会让调用方以为生效了）。
+func TestBuildSpecRejectsUnknownRole(t *testing.T) {
+	root := t.TempDir()
+	a := &app{cfg: Config{Root: root}}
+	if _, err := a.buildSpecIn(root, "supervisor"); err == nil {
+		t.Fatal("未知角色应报错")
+	}
+}

@@ -61,6 +61,10 @@ func (a *app) newACPSession(cwd string) (acp.SessionConfig, error) {
 			WorkingDir:   root,
 			ContextFiles: agent.DiscoverContextFiles(root),
 			Skills:       skillSet.Skills,
+			// 子代理的「角色」在这里生效：主进程用 --role 传名字，这里把它换成
+			// 行为边界（能做什么/不能做什么/产出格式）。主会话没人传 --role，
+			// 所以这段永远为空，对普通用户零影响。
+			ExtraInstructions: agent.RolePrompt(a.cfg.Role),
 		},
 		Dir: acpSessionDir(root),
 		// 会话独占的后台资源（bash 进程 + 后台子代理）跟着会话一起回收。

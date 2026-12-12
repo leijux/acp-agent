@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/leijux/acp-agent/internal/acp"
+	coreagent "github.com/leijux/acp-agent/internal/agent"
 )
 
 // 子代理通过 ACP 协议驱动本程序自身：
@@ -112,6 +113,17 @@ func (a *app) buildSpecIn(root, role string) (acp.SubagentSpec, error) {
 	}
 	args = append(args, "--permissions", perm)
 	args = append(args, "--disable-tools", "delegate")
+	// 角色：名字不仅要出现在日志里，还得让子代理知道自己的行为边界。
+	// 主进程把名字传下去，子进程把它拼进 system prompt
+	// （internal/agent.RolePrompt → ContextOptions.ExtraInstructions）。
+	// 未知角色直接拒绝：静默忽略会变成「叫 worker 但行为跟主 agent 一样」的怪状态。
+	if role != "" {
+		if !coreagent.KnownRole(role) {
+			return acp.SubagentSpec{}, fmt.Errorf("未知子代理角色 %q（可用：%s）",
+				role, strings.Join(coreagent.Roles(), ", "))
+		}
+		args = append(args, "--role", role)
+	}
 	// 子代理不加载中文分词词典：它只负责干活，不做 BM25 检索（压缩决策由
 	// 主进程的 kernel 做），而词典要占 ~30MB 内存 + ~50ms 启动。
 	// 分词器已经没有命令行开关，所以用环境变量关：优先级是 flag > env > 配置文件，

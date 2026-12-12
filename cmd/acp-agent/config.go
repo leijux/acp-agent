@@ -76,6 +76,13 @@ type Config struct {
 	// 贴邮件、贴含 @ 的代码时需要一个不误伤的出口。
 	NoMentions bool `json:"-"`
 
+	// Role 是子代理角色（worker/researcher/reviewer/oracle/planner）。
+	//
+	// 只由主进程在启动子代理时通过 `--role` 传入，不落盘、不进 config.json：
+	// 角色是「这次委派」的属性，不是用户的配置。作用是把
+	// agent.RolePrompt(role) 拼进 system prompt（见 acp_sessions.go）。
+	Role string `json:"-"`
+
 	// Skills 是额外的技能发现目录（相对 root 或绝对路径）。
 	// 默认位置永远是规范里的 .agents/skills（项目级 + 用户级），这里只追加。
 	Skills []string `json:"skills,omitempty"`
@@ -346,6 +353,9 @@ func (c *Config) applyFlags(f *flags) {
 	}
 	if f.noMCP {
 		c.NoMCP = true
+	}
+	if f.role != "" {
+		c.Role = f.role
 	}
 	if f.webSearch != "" {
 		c.ensureWeb()

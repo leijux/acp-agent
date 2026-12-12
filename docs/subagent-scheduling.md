@@ -152,9 +152,9 @@ delegate({
 只读调研（researcher） | 不建；要写笔记就在那个任务上显式 `"worktree": true` |
 主 agent 忘了传但会冲突 | P2：`delegate` 返回里提示「检测到 N 个 worker 在同一目录并行，建议 worktree」 |
 
-> 注意：现在 `worker` / `researcher` 只是**名字** —— `runSubagentIn` 只把 `task` 发给
-> 子代理（`cmd/acp-agent/subagent.go:187` 的 `sub.Prompt(ctx, task)`），没有按角色注入
-> system prompt。所以「角色默认值」要么按名字硬编码，要么先补 role→prompt 映射（另议）。
+> 已实现（2026-12-11）：`--role` 传入子进程 → `internal/agent.RolePrompt` 拼进
+> `ContextOptions.ExtraInstructions`（见 [acp.md](acp.md#角色--行为边界--role)）。
+> 角色现在真是行为边界，而非只是日志标签。
 
 ### 5.2 位置与分支
 

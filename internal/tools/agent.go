@@ -29,10 +29,16 @@ type SubagentTool struct {
 	MaxParallel int
 }
 
+// DefaultAgentRoles 是 delegate 可用的默认角色名。
+//
+// 单一来源：internal/agent 的 RolePrompt 按这些名字给子代理注入行为边界
+// （`--role` → ContextOptions.ExtraInstructions），所以改名要两边一起看。
+var DefaultAgentRoles = []string{"worker", "researcher", "reviewer", "oracle", "planner"}
+
 // NewSubagentTool 创建委派工具。
 func NewSubagentTool(r SubagentRunner, agents ...string) *SubagentTool {
 	if len(agents) == 0 {
-		agents = []string{"worker", "researcher", "reviewer", "oracle", "planner"}
+		agents = DefaultAgentRoles
 	}
 	return &SubagentTool{Runner: r, Manager: NewSubagentManager(r), Agents: agents, MaxParallel: 4}
 }

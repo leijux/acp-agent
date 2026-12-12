@@ -138,6 +138,8 @@ type flags struct {
 	disableTools  string
 	noSubagent    bool
 	subagentCmd   string
+	// role 是子代理角色（只由主进程传给子代理，不进 config.json）。
+	role          string
 	noMCP         bool
 	webSearch     string
 	webSearchKey  string
@@ -213,6 +215,7 @@ func newFlagSet(f *flags) *flag.FlagSet {
 	fs.StringVar(&f.disableTools, "disable-tools", "", "不注册的工具名（逗号分隔）")
 	fs.BoolVar(&f.noSubagent, "no-subagent", false, "禁用 delegate（不启动 ACP 子代理）")
 	fs.StringVar(&f.subagentCmd, "subagent", "", "子代理可执行文件（默认 self：自身以 --acp 模式启动）")
+	fs.StringVar(&f.role, "role", "", "子代理角色：worker/researcher/reviewer/oracle/planner（只由主进程传给子代理）")
 	fs.BoolVar(&f.noMCP, "no-mcp", false, "不连接任何 MCP server")
 	fs.StringVar(&f.webSearch, "web-search", "", "web_search 后端：duckduckgo/searxng/tavily/brave/exa/off")
 	fs.StringVar(&f.webSearchKey, "web-search-key", "", "web_search 后端的 API key（searxng/duckduckgo 不需要）")
@@ -365,6 +368,12 @@ func run() error {
 	cfg.applyMemoryEnv()
 	// flag 覆盖配置（优先级最高）
 	cfg.applyFlags(f)
+
+	// --role 是内部 flag（主进程传给子代理），拼错就静默无效、排查起来很久；
+	// 与 buildSpecIn 的校验保持一致，在入口就拒掉。
+	if cfg.Role != "" && !agent.KnownRole(cfg.Role) {
+		return fmt.Errorf("未知角色 %q（可用：%s）", cfg.Role, strings.Join(agent.Roles(), ", "))
+	}
 
 	// 在补默认值之前处理 --model 的 "provider/id" 前缀，这样能分清
 	// 「provider 是用户指定的」和「provider 只是 applyDefaults 填的」。
@@ -662,6 +671,11 @@ func newApp(ctx context.Context, cfg Config, prov agent.Provider, model agent.Mo
 		Temperature:   temperature,
 		Session:       sess,
 		AutoRecall:    newAutoRecall(memStore),
+		// 子代理角色（--role）：把角色名字换成行为边界，拼在 system prompt 末尾。
+		// 主 agent 自己不传 --role，这里就是空串，对普通用户零影响。
+		// ACP 模式另有一条路（acp_sessions.go 自己拼 ContextOptions），两处都要有：
+		// 子代理既可能以 -p 跑（子代理调试），也可能以 --acp 跑（正常路径）。
+		ExtraPrompt: agent.RolePrompt(cfg.Role),
 	})
 	if err != nil {
 		return nil, err
