@@ -22,6 +22,7 @@
 | D5 | **不做进程内子代理** | 保持进程隔离（崩溃/工具集/权限面隔离），不为省启动成本牺牲这些 |
 | D6 | **`-r` 要能区分子任务** | 会话打 `kind/parent_id/role` 标记，子任务**底部成组展示** + `[sub]` 前缀 |
 | D7 | **分支名由主 agent 决定** | 工具不预设分支；`branch` 参数可选，不传则 detached HEAD（不占分支名） |
+D8 | **worktree 建不建由主 agent 决定** | 显式 `worktree` > 角色默认（`worker`=建）> config 模式；**子代理不得自建**（它启动前就得建好，且没有全局视图） |
 
 ---
 
@@ -118,14 +119,42 @@ delegate({
 
 ## 5. worktree 隔离（D3）
 
-### 5.1 何时建
+### 5.1 谁决定（D8：主 agent 决定，子代理不自建）
 
-- 显式 `delegate(worktree=true)`：本批全部任务各自一个 worktree；
-- 任务级 `worktree: true`：只给这一个任务建；
-- config `subagent.worktree = "auto"`：**只给 `worker` 角色建**。其它角色
-  （`researcher` / `reviewer` / `oracle` / `planner`）的产物是文本结论，通过 `Result.Text`
-  回传，不建 worktree（省磁盘 + 少一次 `git worktree add`）；`researcher` 需要写笔记时
-  在那个任务上显式写 `"worktree": true`。
+三级优先，逐层降级：
+
+```
+1. 主 agent 显式传（最终决定权，覆盖一切）
+   delegate(worktree: true|false, branch: "...", base: "...")
+2. 没传 → Manager 按角色默认
+   worker → true；researcher / reviewer / oracle / planner → false
+3. 全局模式兜底（config subagent.worktree = auto | always | never）
+   auto=第 2 条；always=一律建（安全优先）；never=一律不建
+```
+
+为什么这样分：
+
+- **子代理不能自建**（不在它职责里，也做不到）：worktree 必须在它**启动前**建好（`--root`
+  决定它的 cwd、工具路径、读到的文件），启动后再 `git worktree add` 等于前面的读写全在错的
+  地方；而且它没有全局视图（不知有几个兄弟任务），会撞目录/分支，Manager 也拿不到路径，
+  结果回传、清理、合并全部失效；建 worktree 还要 `git` 权限，在 `--permissions ask`
+  下会弹回主进程询问，把后台任务变成一串交互。
+- **主 agent 有全局视图、也承担后果**：隔离的代价（磁盘、合并冲突）落在它的合并环节，
+  所以决定权在它；但允许它漏传时不影响安全（角色默认兵底）。
+- 子代理只**读**：启动时把「你在 `<path>`，分支 `<branch|detached>`，基版 `<base>`」
+  写进任务描述（它不能自己猜路径），结论里说明改了什么。**不建、不切、不删。**
+
+决策指引：
+
+| 场景 | 怎么做 |
+|---|---|
+两个 worker 会改同一文件 | `dependsOn` 串行，或各自 worktree 让主 agent 合并；**绝不共享同一个 worktree** |
+只读调研（researcher） | 不建；要写笔记就在那个任务上显式 `"worktree": true` |
+主 agent 忘了传但会冲突 | P2：`delegate` 返回里提示「检测到 N 个 worker 在同一目录并行，建议 worktree」 |
+
+> 注意：现在 `worker` / `researcher` 只是**名字** —— `runSubagentIn` 只把 `task` 发给
+> 子代理（`cmd/acp-agent/subagent.go:187` 的 `sub.Prompt(ctx, task)`），没有按角色注入
+> system prompt。所以「角色默认值」要么按名字硬编码，要么先补 role→prompt 映射（另议）。
 
 ### 5.2 位置与分支
 
@@ -146,6 +175,8 @@ delegate({
   指向仓库外时跳过）；
 - **串行化**：`.git/worktrees` 有锁，Manager 内用一把 mutex 保护 worktree 的增删；
 - 子代理 spec：`Dir = <worktree>`、`--root <worktree>`（`--no-session` 下不影响会话分区）；
+  任务描述开头注入「你的工作区：`<path>`，分支 `<branch|detached>`，基版 `<base>`」——
+  子代理不得自己 `git worktree add`；
 - 清理：任务**最终** `done` 且主 agent 确认合并/丢弃后 `git worktree remove --force`；
   **失败或未合并的保留**，并在 `subagent_output` 列表里列出残留路径（提示手动清理），
   避免"删了才发现要 diff"。分支是否删除由主 agent 决定（工具不自动删）。
@@ -272,6 +303,7 @@ P3 把它同时写进 job 的 `LastActivity`（最近一次工具名 + 起始时
 | 8 | 中断杀子代理 vs TUI 的 `AwaitWakeUp` 竞态 | `KillAll` 先置状态再 `cancel()`，await 侧按 `cancelled` 收尾，不重复唤醒 |
 | 9 | `--no-session` 的子代理没有会话 id | 结果里回传 `jobId` 与 `worktree`，不依赖会话 id 追踪 |
 | 10 | worktree 模式下子代理的 `--root` 变了 | `--no-session` 下不影响会话分区；但要确认 skill/context 文件从 worktree 读（任务描述里给出绝对路径） |
+| 11 | 子代理自己建 worktree（或 `cd` 到主工作区） | 任务描述里明确「你的工作区是 X，不要去别处建/切 worktree」；主 agent 需在合并时校验 `files` 都在预期目录内 |
 
 ---
 
