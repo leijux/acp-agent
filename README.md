@@ -163,4 +163,4 @@ cmd/acp-agent/      可执行程序（TUI / -p / --acp / 子代理自举；接�
 cmd/verify-kernel/  全链路验证（内嵌 bundle + 与 Node 的 hash 比对）
 ```
 
-仓库里的 `.md` 只放 `docs/`：kernel · tools · agent（Pi 语义对照）· skills · acp · mcp · cli · pkg（SDK）· history（会话检索与做梦，设计稿）。
+仓库里的 `.md` 只放 `docs/`：kernel · tools · agent（Pi 语义对照）· skills · acp · mcp · cli · pkg（SDK）· history（会话检索与做梦）· subagent-scheduling（子代理调度，设计稿）。
