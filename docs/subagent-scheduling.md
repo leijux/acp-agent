@@ -1,6 +1,10 @@
 # 子代理调度：并发闸门、依赖编排、worktree 隔离 —— 设计稿
 
-> **状态：设计稿，未实现。** 开发顺序见 §10。
+> **状态：设计稿 v2，未实现。** 开发顺序见 §10。
+>
+> v2 变更（2026-12-11 定）：worktree 放**仓库内**（用 `.git/info/exclude` 排除，不动
+> `.gitignore`）；**分支名由主 agent 决定**（工具不预设，不传就 detached）；依赖失败
+> **自动重试**（仅 `failed`，默认 1 次）；`-r` 的子任务会话**底部成组展示**。
 >
 > 目标：主 agent 只做「拆分 / 派活 / 汇总」，具体任务交给多个子代理并行执行；
 > 有依赖的按 DAG 顺序推进；会改文件的各自在独立 git worktree 里干活，互不覆盖。
@@ -11,12 +15,13 @@
 
 | # | 决策 | 说明 |
 |---|---|---|
-D1 | **全局并发默认 4** | 超过则排队（不报错），`--max-subagents N` 可调 |
-D2 | **支持依赖（DAG）** | `tasks[].dependsOn`，就绪队列推进，失败向上下游传播 |
-D3 | **写冲突用 git worktree 隔离** | 每个会改文件的任务一个独立工作区 + 独立分支，主 agent 决定是否合并 |
-D4 | **中断要连带终止子任务** | Esc / Ctrl-C 默认 `KillAll()`；留 `--keep-subagents-on-interrupt` 逃生口 |
-D5 | **不做进程内子代理** | 保持进程隔离（崩溃/工具集/权限面隔离），不为省启动成本牺牲这些 |
-D6 | **`-r` 要能区分子任务** | 会话打 `kind/parent_id/role` 标记，列表默认隐藏子任务并标注 |
+| D1 | **全局并发默认 4** | 超过则排队（不报错），`--max-subagents N` 可调 |
+| D2 | **支持依赖（DAG）** | `tasks[].dependsOn`，就绪队列推进，失败向上下游传播；**失败自动重试 1 次** |
+| D3 | **写冲突用 git worktree 隔离** | 每任务一个独立工作区，**目录在仓库内**（`.git/info/exclude` 排除） |
+| D4 | **中断要连带终止子任务** | Esc / Ctrl-C 默认 `KillAll()`；留 `--keep-subagents-on-interrupt` 逃生口 |
+| D5 | **不做进程内子代理** | 保持进程隔离（崩溃/工具集/权限面隔离），不为省启动成本牺牲这些 |
+| D6 | **`-r` 要能区分子任务** | 会话打 `kind/parent_id/role` 标记，子任务**底部成组展示** + `[sub]` 前缀 |
+| D7 | **分支名由主 agent 决定** | 工具不预设分支；`branch` 参数可选，不传则 detached HEAD（不占分支名） |
 
 ---
 
@@ -24,14 +29,14 @@ D6 | **`-r` 要能区分子任务** | 会话打 `kind/parent_id/role` 标记，�
 
 | 能力 | 实现 | 位置 |
 |---|---|---|
-单次批量并行 | `delegate(tasks:[{agent,task}...])`，上限 4 | `internal/tools/agent.go:28,119-125` |
-后台化 | `Manager.Start` 起 goroutine，独立 `context.Background()` 派生 ctx | `subagent_manager.go:83-128` |
-并发安全声明 | `ConcurrencySafe()=true`、`Mutates()=false` → 与同批只读工具并行 | `agent.go:73-74` |
-等待/唤醒 | `subagent_output(wait=exit)`；TUI 走 `AwaitSubagent` 上抛，结束自动叫醒 | `await.go:113-172` |
-取消 | `subagent_kill`（独占）/ `KillAll`（当前只在会话关闭时） | `subagent_tools.go:160-197` |
-进程隔离 | `--acp --no-session --no-mcp --disable-tools delegate`、`ACP_AGENT_SEGMENTER=rune` | `cmd/acp-agent/subagent.go:98-128` |
-结果保留 | job 快照 4 MB、渲染 24 KB、`maxKeep=32` | `subagent_manager.go:71-79,120` |
-权限 | 子代理 `--permissions ask`，改动上报主进程裁决 | `subagent.go:109-113` |
+| 单次批量并行 | `delegate(tasks:[{agent,task}...])`，上限 4 | `internal/tools/agent.go:28,119-125` |
+| 后台化 | `Manager.Start` 起 goroutine，独立 `context.Background()` 派生 ctx | `subagent_manager.go:83-128` |
+| 并发安全声明 | `ConcurrencySafe()=true`、`Mutates()=false` → 与同批只读工具并行 | `agent.go:73-74` |
+| 等待/唤醒 | `subagent_output(wait=exit)`；TUI 走 `AwaitSubagent` 上抛，结束自动叫醒 | `await.go:113-172` |
+| 取消 | `subagent_kill`（独占）/ `KillAll`（当前只在会话关闭时） | `subagent_tools.go:160-197` |
+| 进程隔离 | `--acp --no-session --no-mcp --disable-tools delegate`、`ACP_AGENT_SEGMENTER=rune` | `cmd/acp-agent/subagent.go:98-128` |
+| 结果保留 | job 快照 4 MB、渲染 24 KB、`maxKeep=32` | `subagent_manager.go:71-79,120` |
+| 权限 | 子代理 `--permissions ask`，改动上报主进程裁决 | `subagent.go:109-113` |
 
 **并行度现状**：单次 ≤4；但 `Manager` 无全局上限 —— 模型连发 3 次 `delegate` 就是 12 个
 `acp-agent` 进程同时跑，每个还有自己的 shell/MCP 子进程。`Executor.MaxParallel` 只管
@@ -96,6 +101,13 @@ delegate({
 3. 就绪任务按提交顺序入队，受 `maxRunning` 限制并发；
 4. `subagent_kill` 一个任务 → 其下游全部 `skipped`（取消传播）；
 5. 中途可以继续 `delegate` 追加任务（id 不会冲突）。
+6. **失败重试（D2）**：任务 `failed` 时自动重试，默认 `retries: 1`（任务级可覆盖，总上限 2）。
+   - 只重试 `failed`，`cancelled` / `skipped` 不重试；
+   - 重试生成新内部 job（`sub-3.1`）并**沿用同一个对外 id**——下游的 `dependsOn` 不用改，
+     Manager 把 id 解析到该 id 的最新实例；
+   - 重试重建 worktree（旧的一并保留到任务最终结束，便于对比两次尝试）；
+   - 最终仍失败 → 下游 `skipped`，`ExitReason` 写"a 重试 1 次后仍失败"；
+   - 重试的 token 计入预算（§8.1 的 `Tokens` 累加），所以默认只 1 次。
 
 ### 4.3 结果顺序
 
@@ -108,30 +120,35 @@ delegate({
 
 ### 5.1 何时建
 
-- `delegate(worktree=true)`：本批全部任务各自一个 worktree；
-- config `subagent.worktree = "auto"`：只给 `worker` 类角色（会改文件的）建，
-  `researcher` / `oracle` / `reviewer` 这类只读角色不建（省磁盘与启动时间）。
+- 显式 `delegate(worktree=true)`：本批全部任务各自一个 worktree；
+- 任务级 `worktree: true`：只给这一个任务建；
+- config `subagent.worktree = "auto"`：**只给 `worker` 角色建**。其它角色
+  （`researcher` / `reviewer` / `oracle` / `planner`）的产物是文本结论，通过 `Result.Text`
+  回传，不建 worktree（省磁盘 + 少一次 `git worktree add`）；`researcher` 需要写笔记时
+  在那个任务上显式写 `"worktree": true`。
 
 ### 5.2 位置与分支
 
 ```
-目录  %APPDATA%\acp-agent\worktrees\<sha1(root)[:8]>\<job-id>       （默认，仓库外）
-      可用 --worktree-dir 或 config subagent.worktreeDir 覆盖
-分支  acp/<job-id>            基于当前 HEAD
+目录   <repo>/.acp-worktrees/<job-id>          ← 仓库内（D3），--worktree-dir 可覆盖
+排除   <repo>/.git/info/exclude 追加 ".acp-worktrees/"
+       不用 .gitignore：那是版本控制的一部分，改它就是动用户仓库
+分支   branch 参数由主 agent 传（D7）；不传则 --detach，不占分支名
+基版   HEAD（可用 base 指定 commit/tag）
 ```
-
-放仓库外的理由：不污染用户 `git status`、不需要改用户 `.gitignore`、不会误提交。
-代价：路径可能在另一个盘（git 允许，但要测）。若用户显式把 `worktreeDir` 设成仓库内，
-启动时提示"该目录应加入 .gitignore"。
 
 ### 5.3 创建与清理
 
-- 创建：`git -C <root> worktree add -b acp/<job-id> <dir> HEAD`；
+- 创建：
+  - 有分支：`git -C <root> worktree add -b <branch> <dir> <base>`
+  - 无分支：`git -C <root> worktree add --detach <dir> <base>`
+- 首次创建前确保 `.git/info/exclude` 含 `.acp-worktrees/`（幂等追加；`--worktree-dir`
+  指向仓库外时跳过）；
 - **串行化**：`.git/worktrees` 有锁，Manager 内用一把 mutex 保护 worktree 的增删；
 - 子代理 spec：`Dir = <worktree>`、`--root <worktree>`（`--no-session` 下不影响会话分区）；
-- 清理：任务 `done` 且主 agent 确认合并/丢弃后 `git worktree remove --force` +
-  `git branch -D acp/<job-id>`；**失败或未合并的保留**，并在 `subagent_output` 列表里列出
-  残留路径（提示手动清理），避免"删了才发现要 diff"。
+- 清理：任务**最终** `done` 且主 agent 确认合并/丢弃后 `git worktree remove --force`；
+  **失败或未合并的保留**，并在 `subagent_output` 列表里列出残留路径（提示手动清理），
+  避免"删了才发现要 diff"。分支是否删除由主 agent 决定（工具不自动删）。
 
 ### 5.4 结果回传
 
@@ -139,18 +156,20 @@ delegate({
 
 ```
 worktree  : <path>
-branch    : acp/sub-3
+branch    : <主 agent 传的名字；detached 时为空>
 base      : <HEAD sha>
 ahead     : <commit 数>
 dirty     : <git status --porcelain 的行数>
 files     : <前 20 个改动文件>            ← 采集，不问模型
+patch     : <worktree 内 git diff 的导出路径>   ← detached 时给主 agent apply 用
 ```
 
 ### 5.5 合并
 
-**工具只报告，不自动合并。** 主 agent 看完 `files`/diff 自己决定：
+**工具只报告，不自动合并。** 主 agent 看完 `files`/diff 自己决定（D7：分支名与合并方式都由它定）：
 
-- `git merge --no-ff acp/sub-3` 或 `cherry-pick`；
+- 有分支：`git merge --no-ff <branch>` 或 `cherry-pick`；
+- `detached`（未传 branch）：`git apply <patch>`；
 - 冲突 → 主 agent 处理（它能看到完整上下文）；
 - P2 可选加 `subagent_merge(id, mode)` 便利工具（只做快进/无冲突合并）。
 
@@ -163,9 +182,9 @@ files     : <前 20 个改动文件>            ← 采集，不问模型
 
 | 触发 | 现状 | 改为 |
 |---|---|---|
-Esc / Ctrl-C（turn 中断） | 只取消 turn ctx，子代理继续 | **取消 turn + `KillAll()`**，输出"已终止 N 个后台子代理任务" |
-`/new`、会话关闭 | `KillAll` | 不变 |
-turn 正常结束 | 子代理继续（后台任务） | **不变**（这是 delegate 后台化的核心价值） |
+| Esc / Ctrl-C（turn 中断） | 只取消 turn ctx，子代理继续 | **取消 turn + `KillAll()`**，输出"已终止 N 个后台子代理任务" |
+| `/new`、会话关闭 | `KillAll` | 不变 |
+| turn 正常结束 | 子代理继续（后台任务） | **不变**（这是 delegate 后台化的核心价值） |
 
 逃生口：`--keep-subagents-on-interrupt` / config `subagent.killOnInterrupt=false`。
 
@@ -195,15 +214,19 @@ ALTER TABLE sessions ADD COLUMN role      TEXT;    -- worker / researcher / …
 
 ### 7.3 展示
 
-`-r` 列表：
+`-r` 列表：主会话按现有顺序在前，子任务**底部成组**（D6）：
 
 ```
   1  session-20261211-140447  e:\go\acp-agent        606 msgs  12-11 19:54
-  2  [sub] worker: 修 TUI 表格  e:\go\acp-agent         24 msgs  12-11 20:31
+  2  session-20261210-165139  e:\go\acp-agent         84 msgs  12-10 17:36
+  …
+  -- 子任务（2）---------------------------------------------
+     [sub] worker     修 TUI 表格        24 msgs  12-11 20:31  ← 父 1
+     [sub] researcher 调研 FTS5         18 msgs  12-11 20:35  ← 父 1
 ```
 
-- `kind=subagent` 的行加 `[sub] <role>: ` 前缀，缩进在父会话下面；
-- **默认隐藏**（`-r` 只看主会话），`-r --show-subagents` 才列；
+- 子任务行带 `[sub] <role>` 与父会话序号（`← 父 N`）；
+- **不参与编号**：主会话的 `-r <n>` 编号不变，避免脚本与肌肉记忆失效；
 - `--session <id>` 仍可直接续聊子任务会话（审计/救火用）。
 
 ---
@@ -239,16 +262,16 @@ P3 把它同时写进 job 的 `LastActivity`（最近一次工具名 + 起始时
 
 | # | 坑 | 对策 |
 |---|---|---|
-1 | `git worktree add` 并发对同一仓库 → `.git/worktrees` 锁冲突 | Manager 内 mutex 串行化增删 |
-2 | worktree 里跑的 `go build` 共享 GOCACHE，磁盘暴涨 | `GOCACHE` 不动（共享是对的），只在 `status` 里显示总占用 |
-3 | 残留 worktree 占满磁盘 | `subagent_output` 列残留 + `--cleanup-worktrees`；失败任务默认保留 24h |
-4 | Windows 路径长度 | worktree 目录用短 id（`sub-N`），不走 task 标题 |
-5 | 依赖环 / 未知 id | 校验期报错，一个任务都不启动 |
-6 | `skipped` 被误当成失败上报 | `Status` 区分 `failed` 与 `skipped`，`delegate` 汇总里分开计数 |
-7 | `maxKeep=32` 回收与 DAG 的交互 | 未完成的任务不回收；被回收的任务 id 再次被 `dependsOn` 引用 → 明确报错"id 已过期" |
-8 | 中断杀子代理 vs TUI 的 `AwaitWakeUp` 竞态 | `KillAll` 先置状态再 `cancel()`，await 侧按 `cancelled` 收尾，不重复唤醒 |
-9 | `--no-session` 的子代理没有会话 id | 结果里回传 `jobId` 与 `worktree`，不依赖会话 id 追踪 |
-10 | worktree 模式下子代理的 `--root` 变了 | `--no-session` 下不影响会话分区；但要确认 skill/context 文件从 worktree 读（任务描述里给出绝对路径） |
+| 1 | `git worktree add` 并发对同一仓库 → `.git/worktrees` 锁冲突 | Manager 内 mutex 串行化增删 |
+| 2 | worktree 在仓库内 → 用户 `git status` / `git add -A` 看到一堆临时文件 | 写 `.git/info/exclude`（本地，不进版本控制），**不动 `.gitignore`** |
+| 3 | 残留 worktree 占满磁盘 | `subagent_output` 列残留 + `--cleanup-worktrees`；失败任务默认保留 24h |
+| 4 | Windows 路径长度 | worktree 目录用短 id（`sub-N`），不走 task 标题 |
+| 5 | 依赖环 / 未知 id | 校验期报错，一个任务都不启动 |
+| 6 | `skipped` 被误当成失败上报 | `Status` 区分 `failed` 与 `skipped`，`delegate` 汇总里分开计数 |
+| 7 | `maxKeep=32` 回收与 DAG 的交互 | 未完成的任务不回收；被回收的任务 id 再次被 `dependsOn` 引用 → 明确报错"id 已过期" |
+| 8 | 中断杀子代理 vs TUI 的 `AwaitWakeUp` 竞态 | `KillAll` 先置状态再 `cancel()`，await 侧按 `cancelled` 收尾，不重复唤醒 |
+| 9 | `--no-session` 的子代理没有会话 id | 结果里回传 `jobId` 与 `worktree`，不依赖会话 id 追踪 |
+| 10 | worktree 模式下子代理的 `--root` 变了 | `--no-session` 下不影响会话分区；但要确认 skill/context 文件从 worktree 读（任务描述里给出绝对路径） |
 
 ---
 
@@ -256,10 +279,10 @@ P3 把它同时写进 job 的 `LastActivity`（最近一次工具名 + 起始时
 
 | 期 | 内容 | 估量 | 验收 |
 |---|---|---|---|
-**P0** | 全局闸门（4 + FIFO 队列 + 状态机）、中断 `KillAll`、`--max-subagents` | ~200 行 | 一次派 10 个 → 同时最多 4 个 running，其余 `queued`；Esc 后全部终止并有提示 |
-**P1** | `id` / `dependsOn` / 就绪队列 / 失败与取消传播 / 环检测 | ~450 行 | `[a, b(dep:a), c]` → a、c 先跑，b 等 a；a 失败 → b `skipped`；跨两次 delegate 的依赖生效；环报错 |
-**P2** | worktree 隔离（创建/采集/清理）+ `subagent_merge` | ~350 行 | `worktree=true` 起 2 个 worker → 各自目录与分支，互不影响；结果含 files；主 agent 能 merge |
-**P3** | `JobResult` 结构化 + 进度 `LastActivity` + `-r` 标记迁移与 `[sub]` 显示 | ~250 行 | `subagent_output --json` 全字段；`-r` 默认隐藏子任务、`--show-subagents` 可见 |
+| **P0** | 全局闸门（4 + FIFO 队列 + 状态机）、中断 `KillAll`、`--max-subagents` | ~200 行 | 一次派 10 个 → 同时最多 4 个 running，其余 `queued`；Esc 后全部终止并有提示 |
+| **P1** | `id` / `dependsOn` / 就绪队列 / 失败与取消传播 / 环检测 | ~450 行 | `[a, b(dep:a), c]` → a、c 先跑，b 等 a；a 失败 → b `skipped`；跨两次 delegate 的依赖生效；环报错 |
+| **P2** | worktree 隔离（创建/采集/patch/清理）+ `subagent_merge` | ~380 行 | `worktree=true` 起 2 个 worker → 各自目录互不影响；`.acp-worktrees/` 不出现在 `git status`；结果含 files/patch；主 agent 能 merge 或 apply |
+| **P3** | `JobResult` 结构化 + 进度 `LastActivity` + `-r` 标记迁移与 `[sub]` 显示 | ~250 行 | `subagent_output --json` 全字段；`-r` 子任务底部成组、带 `[sub] <role>` 与父序号，且不占 `-r <n>` 编号 |
 
 **先做 P0+P1**（闸门与 DAG），这是"调度能力"的骨架；P2 的 worktree 只在
 "多个 worker 会同时改文件"时才必要。
@@ -268,9 +291,8 @@ P3 把它同时写进 job 的 `LastActivity`（最近一次工具名 + 起始时
 
 ## 11. 待确认
 
-1. worktree 默认放 `%APPDATA%\acp-agent\worktrees\...`（仓库外）还是仓库内
-   `.acp-worktrees/`（要改 `.gitignore`）？
-2. 分支命名 `acp/<job-id>` 可接受吗（合并后是否自动删分支）？
-3. `subagent.worktree=auto` 只给 worker 建 —— `researcher` 是否需要（它会写调研笔记文件）？
-4. 依赖失败的 `skipped` 要不要**自动重试一次**相关上游，还是直接失败？
-5. P3 的 `-r` 子任务会话：默认隐藏，还是默认显示但在最底部成组？
+1. `subagent.worktree=auto` 只给 `worker` 建（默认方案），`researcher` 要不要也建？
+   （它通常只回文本；要写笔记时在那个任务上显式 `"worktree": true`）
+2. 重试默认 1 次、总上限 2 —— 够吗？（重试照样花 token）
+3. worktree 目录名用 `<job-id>`（`sub-3`）还是 `<job-id>-<slug>`（`sub-3-fix-tui`，好认但路径长）？
+4. 依赖失败自动重试时，下游**等重试结果**（默认）还是立刻 skip 让人看？
