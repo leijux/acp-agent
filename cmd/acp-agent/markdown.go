@@ -447,7 +447,8 @@ func (m *mdRenderer) flushTable() {
 	if len(rows) == 0 {
 		return
 	}
-	if !m.t.color {
+	if m.t.raw {
+		// 非终端（管道/重定向）：原样输出，不给下游程序塞对齐空格。
 		for _, r := range rows {
 			m.t.writeRaw(r + "\n")
 		}
@@ -515,9 +516,15 @@ func (m *mdRenderer) flushTable() {
 			}
 		}
 	}
+	// 给终端留 1 列：写在最后一列会触发终端自动换行（DECAWM），
+	// 一行的内容就变成两行 —— 表格边框正好贴右边缘时尤其明显（边框被挤到下一行，
+	// 看起来像「表格错位/行高翻倍」）。fitTableWidth 是「削到刚好放下」的策略，
+	// 所以宽表几乎总会恰好等于终端宽度，必须主动留一列。
 	limit := m.t.width()
 	if limit <= 0 {
 		limit = tableDefaultWidth
+	} else if limit > 1 {
+		limit--
 	}
 	widths = fitTableWidth(widths, limit)
 	if tableTotalWidth(widths) > limit {

@@ -46,12 +46,20 @@ func (a *app) newACPSession(cwd string) (acp.SessionConfig, error) {
 		MaxParallel:  8,
 		Disable:      registryDisable(a.cfg, a.webUsable),
 		Subagent:     a.sessionSubagentRunner(root),
+		SubagentEx:   a.sessionSubagentRunnerEx(root),
+		MaxSubagents: a.cfg.MaxSubagents,
 		Search:       a.search,
 		Fetch:        a.fetch,
 		Skills:       skillSet.Skills,
 		// 记忆是进程级的：切项目不换库（跨项目复用同一条决策才是记忆的意义）。
 		Memory: a.mem,
 	})
+	// 每个 ACP 会话有自己的 Manager：审计日志也要挂上（parent 用会话 id，
+	// 拿不到时留空 —— 至少能按项目看到这批子任务）。
+	if m := tools.Subagents(reg); m != nil {
+		m.OnFinish = recordSubagentJob("", root)
+	}
+
 	a.inheritMCPTools(reg)
 
 	return acp.SessionConfig{
@@ -77,6 +85,13 @@ func (a *app) newACPSession(cwd string) (acp.SessionConfig, error) {
 func (a *app) sessionSubagentRunner(root string) tools.SubagentRunner {
 	return func(ctx context.Context, role, task string) (string, error) {
 		return a.runSubagentIn(ctx, root, role, task)
+	}
+}
+
+// sessionSubagentRunnerEx 同上，但支持 worktree 与结构化结果。
+func (a *app) sessionSubagentRunnerEx(root string) tools.SubagentRunnerEx {
+	return func(ctx context.Context, spec tools.SubagentRunSpec) (tools.SubagentOutcome, error) {
+		return a.runSubagentSpec(ctx, root, spec)
 	}
 }
 

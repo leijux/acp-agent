@@ -472,3 +472,26 @@ func TestSelectedThinkingTurnsArrowYellow(t *testing.T) {
 		t.Fatal("未选中时箭头不该是黄色")
 	}
 }
+
+// TestContentWidthLeavesOneColumn：正文宽度必须比终端少 1 列。
+//
+// 最后一列写字符会触发终端自动换行，一行变两行、界面错位。
+// 表格（按宽度画边框）与 wrapLine（硬折行后每行恰好等于 cols）都会产生
+// 「刚好写满」的行，所以从源头留一列。
+func TestContentWidthLeavesOneColumn(t *testing.T) {
+	m, _ := newTestModel(80, 24)
+	if got := m.contentWidth(); got != 79 {
+		t.Fatalf("contentWidth = %d，期望 79", got)
+	}
+	line := strings.Repeat("x", 500)
+	for _, ln := range wrapLine(line, m.contentWidth()) {
+		if w := ansi.StringWidth(ln); w >= m.width {
+			t.Fatalf("折行后仍有 %d 列（视口 %d）: %q", w, m.width, ln)
+		}
+	}
+	// 极窄终端不能出现 0/负数宽度
+	small, _ := newTestModel(1, 5)
+	if w := small.contentWidth(); w < 1 {
+		t.Fatalf("1 列终端的 contentWidth = %d", w)
+	}
+}

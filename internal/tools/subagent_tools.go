@@ -65,6 +65,7 @@ func (t *SubagentOutputTool) Parameters() map[string]any {
 		"id":        Prop("string", "delegate 返回的 jobId（如 sub-1）；留空列出全部任务"),
 		"wait":      Prop("string", "none（默认，立即返回）| exit（等到任务结束）"),
 		"timeoutMs": PropInt(timeoutHint, 0),
+		"cleanup":   Prop("boolean", "true = 删除该任务的 git 工作区（确认已合并/已丢弃后用）"),
 	})
 }
 
@@ -75,6 +76,21 @@ func (*SubagentOutputTool) Mutates() bool         { return false }
 func (t *SubagentOutputTool) Execute(ctx context.Context, a Args) (Result, error) {
 	if t.Manager == nil {
 		return ErrorResult("subagent_output 未启用（宿主未注入子代理管理器）"), nil
+	}
+	if a.Bool("cleanup", false) {
+		id := strings.TrimSpace(a.Str("id", ""))
+		if id == "" {
+			return ErrorResult("cleanup 需要 id"), nil
+		}
+		done, err := t.Manager.CleanupWorktree(id)
+		if err != nil {
+			return ErrorResult("%v", err), nil
+		}
+		if !done {
+			// Windows 上很常见：杀毒/索引服务还在扫刚检出的文件。已转后台重试。
+			return Result{Content: []Block{{Kind: KindText, Text: "目录仍被占用，正在后台继续清理（Windows 上杀毒/索引服务扫完就放，通常几秒内完成；分支未动）。"}}}, nil
+		}
+		return Result{Content: []Block{{Kind: KindText, Text: "已删除该任务的 git 工作区（分支未动，由你决定去留）。"}}}, nil
 	}
 	id := strings.TrimSpace(a.Str("id", ""))
 	if id == "" {
@@ -124,7 +140,8 @@ func (t *SubagentOutputTool) Execute(ctx context.Context, a Args) (Result, error
 	// 结论给足一点（24KB，与 delegate wait=true 一致），别让模型为了补细节再等一轮。
 	text := renderSubagentJob(job, 24<<10)
 	if until != WaitNone && !finished {
-		text += fmt.Sprintf("（等待超时 %s，任务仍在运行：可再调一次带 wait=exit）\n", time.Duration(timeoutMs)*time.Millisecond)
+		text += fmt.Sprintf("（等待超时 %s，任务仍 %s：可再调一次带 wait=exit）\n",
+			time.Duration(timeoutMs)*time.Millisecond, statusText(job))
 	}
 	return Result{
 		Content: []Block{{Kind: KindText, Text: text}},
@@ -141,12 +158,15 @@ func (t *SubagentOutputTool) Execute(ctx context.Context, a Args) (Result, error
 // 所以提示的是 subagent_kill（而不是 subagent_output 反复轮询）。
 func (t *SubagentOutputTool) awaitResult(job SubagentJob) Result {
 	text := renderSubagentJob(job, 24<<10)
-	text += fmt.Sprintf("\n\n[%s [running] 已转入后台等待：任务结束或出错时会自动叫醒你，"+
-		"不需要再调 subagent_output；想主动查/终止可以用 subagent_output(wait=\"none\") 或 subagent_kill]", job.ID)
+	text += fmt.Sprintf("\n\n[%s [%s] 已转入后台等待：任务结束、出错或被取消时会自动叫醒你，"+
+		"不需要再调 subagent_output；想主动查/终止可以用 subagent_output(wait=\"none\") 或 subagent_kill]",
+		job.ID, statusText(job))
 	return Result{
 		Content: []Block{{Kind: KindText, Text: text}},
 		Details: map[string]any{
-			"id": job.ID, "role": job.Role, "running": true, "done": false, "awaiting": true,
+			"id": job.ID, "role": job.Role, "status": statusText(job),
+			"running": job.Status == SubagentRunning, "queued": job.Status == SubagentQueued,
+			"done": false, "awaiting": true,
 		},
 		Await: &Await{
 			Kind:  AwaitSubagent,

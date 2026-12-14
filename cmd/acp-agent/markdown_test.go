@@ -11,7 +11,7 @@ import (
 func renderMD(t *testing.T, chunks ...string) string {
 	t.Helper()
 	var buf bytes.Buffer
-	term := &terminal{out: &buf, errOut: &buf}
+	term := &terminal{out: &buf, errOut: &buf, raw: true} // 非 TTY：正文原样输出
 	md := newMDRenderer(term)
 	for _, c := range chunks {
 		md.Write(c)
@@ -112,7 +112,7 @@ func TestMDQuoteAndTable(t *testing.T) {
 
 func TestMDResetClearsFence(t *testing.T) {
 	var buf bytes.Buffer
-	term := &terminal{out: &buf, errOut: &buf}
+	term := &terminal{out: &buf, errOut: &buf, color: true} // 走渲染分支
 	md := newMDRenderer(term)
 	md.Write("```\ncode\n") // 围栏未闭合
 	md.Reset()
@@ -437,5 +437,45 @@ func TestMDTableDashDataRowSurvives(t *testing.T) {
 	// 真正的分隔行仍然生效：表头下面那条 ├┼┤
 	if !strings.Contains(out, "├") {
 		t.Fatalf("分隔线没画出来:\n%s", out)
+	}
+}
+
+// TestMDTableLeavesOneColumn：表格不能写满终端宽度。
+//
+// 在最后一列写字符会触发终端自动换行（DECAWM），一行内容在屏幕上占两行 ——
+// 表格右边界贴住终端边缘时，看到的就是「右边框掉到下一行 / 行高翻倍」。
+// fitTableWidth 是「削到刚好放下」的策略，宽表几乎总会恰好等于终端宽度，
+// 所以必须主动留一列。
+func TestMDTableLeavesOneColumn(t *testing.T) {
+	src := "| 工具 | 说明 | 何时用 |\n|---|---|---|\n" +
+		"| `grep` | Go 正则搜文件内容，输出 文件:行号，支持 context 上下文行与 glob 限定文件类型 | 按内容找代码 |\n" +
+		"| `glob` | 按通配模式找文件，按修改时间倒序返回便于找最近改动 | 按名字找文件 |\n"
+	for _, cols := range []int{120, 100, 80, 72, 60} {
+		out := stripANSI(renderMDColorCols(t, cols, src))
+		for _, ln := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
+			if w := ansi.StringWidth(ln); w >= cols {
+				t.Fatalf("cols=%d 时某行宽 %d（占满终端，会折行）:\n%s", cols, w, out)
+			}
+		}
+	}
+}
+
+// TestMDTableRendersWithoutColor：--no-color / NO_COLOR 只该去掉颜色，
+// 表格仍然要画。
+//
+// 以前「无色」和「非 TTY」共用一个判断（!t.color），于是无色终端里表格
+// 直接退化成一堆 `| a | b |` —— 用户看到的就是「表格没渲染」。
+func TestMDTableRendersWithoutColor(t *testing.T) {
+	var buf bytes.Buffer
+	term := &terminal{out: &buf, errOut: &buf, color: false} // raw=false：仍是终端
+	md := newMDRenderer(term)
+	md.Write("| a | b |\n|---|---|\n| 1 | 2 |\n")
+	md.Flush()
+	got := buf.String()
+	if !strings.Contains(got, "┌") || !strings.Contains(got, "│") {
+		t.Fatalf("无色终端也该画表格: %q", got)
+	}
+	if strings.Contains(got, "\x1b[") {
+		t.Fatalf("无色模式不该有 ANSI 序列: %q", got)
 	}
 }

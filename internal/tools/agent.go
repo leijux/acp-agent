@@ -25,8 +25,11 @@ type SubagentTool struct {
 	Manager *SubagentManager
 	// Agents 是可用角色名（用于生成描述与参数校验）。
 	Agents []string
-	// MaxParallel 控制同一批次内并行委派的上限。
+	// MaxParallel 控制**同一批次**内提交的任务数上限（全局并发由 Manager 卡）。
 	MaxParallel int
+	// RepoRoot 是仓库根：worktree 隔离的锚点（通常是 Policy.Root）。
+	// 不由模型传 —— 它写错一个字符就会把工作区建到别处去。
+	RepoRoot string
 }
 
 // DefaultAgentRoles 是 delegate 可用的默认角色名。
@@ -49,21 +52,44 @@ func (t *SubagentTool) Description() string {
 		"子代理看不到本会话历史，任务描述必须写全（路径、目标、约束）。" +
 		"默认不等结果：继续干其它事，需要结论时用 subagent_output（wait=exit 可等到结束），" +
 		"不要反复轮询；不再需要的任务用 subagent_kill 终止。" +
-		"确实需要本步结果才能继续时，传 wait=true 直接拿结论。" +
-		"多个互不依赖的子任务用 tasks 数组一次提交。可用角色：" + strings.Join(t.Agents, ", ")
+		"多个互不依赖的子任务用 tasks 数组一次提交；有先后依赖时用 dependsOn 指向前置任务的 id，" +
+		"依赖完成才启动、前置失败则本任务自动跳过。" +
+		"全局并发有上限，超出的会排队（不是失败）。" +
+		"多个任务会改同一批文件时用 worktree=true 给每个任务一份独立 git 工作区（branch 可选，" +
+		"不传则 detached）；结果里会回传工作区路径与改动文件，合并由你决定。" +
+		"可用角色：" + strings.Join(t.Agents, ", ")
 }
 func (t *SubagentTool) Parameters() map[string]any {
+	deps := map[string]any{
+		"type":        "array",
+		"description": "前置任务 id（全部成功才启动；任一失败/取消/跳过则本任务跳过）",
+		"items":       map[string]any{"type": "string"},
+	}
 	return Schema(map[string]any{
-		"agent": PropEnum("string", "子代理角色", t.Agents...),
-		"task":  Prop("string", "完整、自包含的任务描述"),
+		"agent":     PropEnum("string", "子代理角色", t.Agents...),
+		"task":      Prop("string", "完整、自包含的任务描述"),
+		"id":        Prop("string", "任务 id（可选，默认自动生成 sub-N；供 dependsOn 引用，跨调用唯一）"),
+		"dependsOn": deps,
+		"retries":   PropInt("失败后额外重试次数（默认 1；重试沿用同一个 id）", 0),
+		"priority":  PropInt("越大越先启动（默认 0；并发槽满时用，重试总是插队首）", 0),
+		"worktree":  Prop("boolean", "true = 给这个任务建独立 git 工作区（多任务会改文件时用）"),
+		"branch":    Prop("string", "worktree 的新分支名（可选；不传就 detached，不占分支名）"),
+		"base":      Prop("string", "worktree 的起点 commit/tag（可选，默认 HEAD）"),
 		"tasks": map[string]any{
 			"type":        "array",
-			"description": "并行启动的多个任务（与 task 二选一）",
+			"description": "并行提交的多个任务（与 task 二选一）",
 			"items": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"agent": PropEnum("string", "角色", t.Agents...),
-					"task":  Prop("string", "任务描述"),
+					"id":        Prop("string", "任务 id（可选；被 dependsOn 引用时必须给）"),
+					"agent":     PropEnum("string", "角色", t.Agents...),
+					"task":      Prop("string", "任务描述"),
+					"dependsOn": deps,
+					"retries":   PropInt("失败后额外重试次数（默认 1）", 0),
+					"priority":  PropInt("越大越先启动（默认 0）", 0),
+					"worktree":  Prop("boolean", "true = 给这个任务建独立 git 工作区"),
+					"branch":    Prop("string", "worktree 的新分支名（可选，不传则 detached）"),
+					"base":      Prop("string", "worktree 的起点（可选，默认 HEAD）"),
 				},
 				"required":             []string{"task"},
 				"additionalProperties": false,
@@ -79,6 +105,17 @@ func (t *SubagentTool) Parameters() map[string]any {
 func (*SubagentTool) ConcurrencySafe() bool { return true }
 func (*SubagentTool) Mutates() bool         { return false }
 
+// taskSpec 是从参数里解析出来的一个待提交任务。
+type taskSpec struct {
+	ID        string
+	Role      string
+	Task      string
+	DependsOn []string
+	Retries   int
+	Priority  int
+	Worktree  *WorktreeSpec
+}
+
 func (t *SubagentTool) Execute(ctx context.Context, a Args) (Result, error) {
 	if t.Manager == nil {
 		if t.Runner == nil {
@@ -86,39 +123,62 @@ func (t *SubagentTool) Execute(ctx context.Context, a Args) (Result, error) {
 		}
 		t.Manager = NewSubagentManager(t.Runner)
 	}
-	type job struct{ agent, task string }
-	var jobs []job
 
-	if agent, ok := a.String("agent"); ok && strings.TrimSpace(agent) != "" {
-		task, err := a.Required("task")
+	parseOne := func(aa Args) (taskSpec, error) {
+		task, err := aa.Required("task")
 		if err != nil {
-			return ErrorResult("%v", err), nil
+			return taskSpec{}, err
 		}
-		jobs = append(jobs, job{agent: agent, task: task})
-	} else if raw, ok := a["tasks"].([]any); ok && len(raw) > 0 {
+		spec := taskSpec{
+			ID:      strings.TrimSpace(aa.Str("id", "")),
+			Role:    aa.Str("agent", "worker"),
+			Task:    task,
+			Retries:  int(aa.Int("retries", 1)),
+			Priority: int(aa.Int("priority", 0)),
+		}
+		if raw, ok := aa["dependsOn"].([]any); ok {
+			for _, v := range raw {
+				s, _ := v.(string)
+				if s = strings.TrimSpace(s); s != "" {
+					spec.DependsOn = append(spec.DependsOn, s)
+				}
+			}
+		}
+		// worktree：默认不建（D8 —— 建不建由主 agent 显式决定）。
+		if v, ok := aa["worktree"].(bool); ok && v {
+			spec.Worktree = &WorktreeSpec{
+				Enabled: true,
+				Branch:  strings.TrimSpace(aa.Str("branch", "")),
+				Base:    strings.TrimSpace(aa.Str("base", "")),
+			}
+		}
+		return spec, nil
+	}
+
+	var specs []taskSpec
+	if raw, ok := a["tasks"].([]any); ok && len(raw) > 0 {
 		for i, item := range raw {
 			m, ok := item.(map[string]any)
 			if !ok {
 				return ErrorResult("tasks[%d] 必须是对象", i), nil
 			}
-			aa := Args(m)
-			task, err := aa.Required("task")
+			spec, err := parseOne(Args(m))
 			if err != nil {
 				return ErrorResult("tasks[%d]: %v", i, err), nil
 			}
-			jobs = append(jobs, job{agent: aa.Str("agent", "worker"), task: task})
+			specs = append(specs, spec)
 		}
 	} else {
-		task, err := a.Required("task")
+		spec, err := parseOne(a)
 		if err != nil {
-			return ErrorResult("需要 task 或 tasks"), nil
+			return ErrorResult("需要 task 或 tasks: %v", err), nil
 		}
-		jobs = append(jobs, job{agent: "worker", task: task})
+		specs = append(specs, spec)
 	}
 
-	for _, j := range jobs {
-		if !t.validAgent(j.agent) {
-			return ErrorResult("未知子代理角色 %q（可用：%s）", j.agent, strings.Join(t.Agents, ", ")), nil
+	for _, s := range specs {
+		if !t.validAgent(s.Role) {
+			return ErrorResult("未知子代理角色 %q（可用：%s）", s.Role, strings.Join(t.Agents, ", ")), nil
 		}
 	}
 
@@ -126,28 +186,40 @@ func (t *SubagentTool) Execute(ctx context.Context, a Args) (Result, error) {
 	if maxP <= 0 {
 		maxP = 4
 	}
-	if len(jobs) > maxP {
-		return ErrorResult("一次最多提交 %d 个任务（收到 %d）", maxP, len(jobs)), nil
+	if len(specs) > maxP {
+		return ErrorResult("一次最多提交 %d 个任务（收到 %d）；有依赖的用 dependsOn，或分几轮提交（全局并发会自动排队）", maxP, len(specs)), nil
 	}
 
-	// 先把所有任务起起来：后台模式立即返回，阻塞模式才逐个等。
-	started := make([]SubagentJob, len(jobs))
-	startErrs := make([]error, len(jobs))
-	for i, j := range jobs {
-		started[i], startErrs[i] = t.Manager.Start(j.agent, j.task)
+	// 参数期就把「id 重复 / 依赖不存在 / 成环」挡掉：一个任务都不启动，
+	// 否则会留下半张图（跑了 a，b 因为依赖写错永远不启动）。
+	if err := validateTaskGraph(specs, t.Manager.Has); err != nil {
+		return ErrorResult("%v", err), nil
+	}
+
+	started := make([]SubagentJob, len(specs))
+	startErrs := make([]error, len(specs))
+	for i, s := range specs {
+		started[i], startErrs[i] = t.Manager.StartTask(SubagentTask{
+			ID: s.ID, Role: s.Role, Task: s.Task, DependsOn: s.DependsOn, Retries: s.Retries,
+			Priority: s.Priority, Worktree: s.Worktree, RepoRoot: t.RepoRoot,
+		})
 	}
 
 	if !a.Bool("wait", false) {
 		var b strings.Builder
-		b.WriteString("已转入后台（本轮不等结果，主代理可继续干活）。\n")
+		fmt.Fprintf(&b, "已转入后台（本轮不等结果，主代理可继续干活；全局并发上限 %d，超出的排队）。\n", t.Manager.MaxRunning())
 		failed := 0
 		for i, s := range started {
 			if startErrs[i] != nil {
 				failed++
-				fmt.Fprintf(&b, "- [%s] %s 启动失败: %v\n", jobs[i].agent, clip(jobs[i].task, 80), startErrs[i])
+				fmt.Fprintf(&b, "- [%s] %s 启动失败: %v\n", specs[i].Role, clip(specs[i].Task, 80), startErrs[i])
 				continue
 			}
-			fmt.Fprintf(&b, "- %s [%s] %s\n", s.ID, s.Role, clip(jobs[i].task, 120))
+			fmt.Fprintf(&b, "- %s [%s] %s  (%s)", s.ID, s.Role, clip(specs[i].Task, 120), statusText(s))
+			if len(s.DependsOn) > 0 {
+				fmt.Fprintf(&b, " 依赖 %s", strings.Join(s.DependsOn, ", "))
+			}
+			b.WriteString("\n")
 		}
 		b.WriteString("用 subagent_output 取结论（wait=exit 等到结束，比反复轮询省 token），")
 		b.WriteString("不需要了用 subagent_kill 终止。\n")
@@ -159,12 +231,15 @@ func (t *SubagentTool) Execute(ctx context.Context, a Args) (Result, error) {
 		}
 		return Result{
 			Content: []Block{{Kind: KindText, Text: b.String()}},
-			Details: map[string]any{"jobs": len(jobs), "ids": ids, "background": true, "failed": failed},
-			IsError: failed == len(jobs),
+			Details: map[string]any{
+				"jobs": len(specs), "ids": ids, "background": true, "failed": failed,
+				"queued": t.Manager.Queued(), "running": t.Manager.Running(),
+			},
+			IsError: failed == len(specs),
 		}, nil
 	}
 
-	// wait=true：退化成原来的阻塞语义（一次性拿全部结论）。
+	// wait=true：按**提交顺序**输出（不按完成顺序），便于和模型消息对齐。
 	timeoutMs := a.Int("timeoutMs", 0)
 	if timeoutMs <= 0 {
 		timeoutMs = 300000
@@ -183,7 +258,7 @@ func (t *SubagentTool) Execute(ctx context.Context, a Args) (Result, error) {
 		}
 		if startErrs[i] != nil {
 			failed++
-			fmt.Fprintf(&b, "=== [%d] %s (error) ===\ntask: %s\n失败: %v\n", i, jobs[i].agent, clip(jobs[i].task, 200), startErrs[i])
+			fmt.Fprintf(&b, "=== [%d] %s (error) ===\ntask: %s\n失败: %v\n", i, specs[i].Role, clip(specs[i].Task, 200), startErrs[i])
 			continue
 		}
 		remaining := time.Until(deadline)
@@ -193,34 +268,108 @@ func (t *SubagentTool) Execute(ctx context.Context, a Args) (Result, error) {
 		got, finished, err := t.Manager.Wait(ctx, s.ID, WaitExit, remaining)
 		if err != nil || !finished {
 			pending++
-			fmt.Fprintf(&b, "=== [%d] %s (running) ===\njob: %s\ntask: %s\n"+
-				"仍在后台运行，用 subagent_output id=%s wait=exit 继续等。\n",
-				i, jobs[i].agent, s.ID, clip(jobs[i].task, 200), s.ID)
+			fmt.Fprintf(&b, "=== [%d] %s (%s) ===\njob: %s\ntask: %s\n"+
+				"仍在后台（%s），用 subagent_output id=%s wait=exit 继续等。\n",
+				i, specs[i].Role, statusText(got), s.ID, clip(specs[i].Task, 200), statusText(got), s.ID)
 			continue
 		}
 		status := "ok"
-		if got.Err != "" || got.Cancelled {
+		switch got.Status {
+		case SubagentDone:
+			// ok
+		case SubagentCancelled:
+			status = "cancelled"
+			failed++
+		case SubagentSkipped:
+			status = "skipped"
+			failed++
+		default:
 			status = "error"
 			failed++
 		}
-		fmt.Fprintf(&b, "=== [%d] %s (%s) ===\ntask: %s\n", i, jobs[i].agent, status, clip(jobs[i].task, 200))
-		if got.Cancelled {
-			fmt.Fprintf(&b, "已终止\n")
-			continue
+		fmt.Fprintf(&b, "=== [%d] %s (%s) ===\ntask: %s\n", i, specs[i].Role, status, clip(specs[i].Task, 200))
+		switch got.Status {
+		case SubagentCancelled:
+			b.WriteString("已终止\n")
+		case SubagentSkipped:
+			fmt.Fprintf(&b, "已跳过: %s\n", got.Err)
+		default:
+			if got.Err != "" {
+				if got.Attempts > 1 {
+					fmt.Fprintf(&b, "失败（重试 %d 次后）: %s\n", got.Attempts-1, got.Err)
+				} else {
+					fmt.Fprintf(&b, "失败: %s\n", got.Err)
+				}
+				continue
+			}
+			body, _ := Truncate(strings.TrimSpace(got.Result), 0, 24<<10)
+			b.WriteString(strings.TrimRight(body, "\n"))
+			b.WriteString("\n")
 		}
-		if got.Err != "" {
-			fmt.Fprintf(&b, "失败: %s\n", got.Err)
-			continue
-		}
-		body, _ := Truncate(strings.TrimSpace(got.Result), 0, 24<<10)
-		b.WriteString(strings.TrimRight(body, "\n"))
-		b.WriteString("\n")
 	}
 	return Result{
 		Content: []Block{{Kind: KindText, Text: b.String()}},
-		Details: map[string]any{"jobs": len(jobs), "failed": failed, "pending": pending},
-		IsError: failed == len(jobs),
+		Details: map[string]any{"jobs": len(specs), "failed": failed, "pending": pending},
+		IsError: failed == len(specs),
 	}, nil
+}
+
+// validateTaskGraph 校验一批任务：id 不重复、依赖存在、无环。
+//
+// 依赖可以指向前几轮派出去的任务（known 查 Manager），所以只有**本批内部**
+// 才可能成环 —— 环检测只在本批的 id 上跑 DFS。
+func validateTaskGraph(tasks []taskSpec, known func(string) bool) error {
+	idx := make(map[string]int, len(tasks))
+	for i, t := range tasks {
+		if t.ID == "" {
+			continue // 自动 id 无法被引用，也就不可能参与成环
+		}
+		if _, dup := idx[t.ID]; dup {
+			return fmt.Errorf("%w: %s", ErrSubagentDuplicate, t.ID)
+		}
+		idx[t.ID] = i
+	}
+	for _, t := range tasks {
+		for _, dep := range t.DependsOn {
+			if dep == t.ID {
+				return fmt.Errorf("delegate: 任务 %s 不能依赖自己", t.ID)
+			}
+			if _, ok := idx[dep]; !ok && (known == nil || !known(dep)) {
+				return fmt.Errorf("%w: %s（应指向本批 id 或已存在的 jobId）", ErrSubagentNoDep, dep)
+			}
+		}
+	}
+	const (
+		unvisited = 0
+		visiting  = 1
+		done      = 2
+	)
+	state := make([]int, len(tasks))
+	var visit func(i int) error
+	visit = func(i int) error {
+		switch state[i] {
+		case visiting:
+			return fmt.Errorf("delegate: 依赖成环（任务 %s）", tasks[i].ID)
+		case done:
+			return nil
+		}
+		state[i] = visiting
+		for _, dep := range tasks[i].DependsOn {
+			if j, ok := idx[dep]; ok {
+				if err := visit(j); err != nil {
+					return err
+				}
+			}
+		}
+		state[i] = done
+		return nil
+	}
+	for i := range tasks {
+		if err := visit(i); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (t *SubagentTool) validAgent(name string) bool {
@@ -242,8 +391,17 @@ type Options struct {
 	Search      SearchProvider
 	Fetch       FetchProvider
 	Subagent    SubagentRunner
+	// SubagentEx 是带结构化出入参的 runner；非空时优先用它
+	// （worktree 隔离、tokens/toolCalls 回传都靠它）。
+	SubagentEx  SubagentRunnerEx
 	Agents      []string
 	MaxParallel int
+	// MaxSubagents 是全局并发的子代理数量上限（<=0 用默认 4）。
+	//
+	// 它卡的是 Manager：超出的任务排队（status=queued）而不是报错。
+	// 与 MaxParallel（单次 delegate 的 tasks 上限）是两层：前者防「连发多次」，
+	// 后者防「一次塞太多」。
+	MaxSubagents int
 	// AllowOutside 让内置工具允许访问 Policy.Root 之外的路径（置位 Policy.AllowOutside）。
 	//
 	// 作用于 read/write/edit/ls/glob/grep/js 的路径解析，以及 bash 的 cwd。
@@ -305,12 +463,26 @@ func DefaultRegistry(o Options) (*Registry, *BashManager) {
 			bash.Filter = f
 		}
 	}
-	subagents := NewSubagentManager(o.Subagent)
+	subagents := NewSubagentManagerEx(o.SubagentEx)
+	if o.SubagentEx == nil {
+		subagents = NewSubagentManager(o.Subagent)
+	}
+	subagents.SetMaxRunning(o.MaxSubagents)
 	// 会话结束时回收后台资源：bash 进程 + 后台子代理。
 	// 放在 Registry 上而不是让每个调用方自己拿 manager，是因为 ACP 一个进程
 	// 服务多个会话，漏掉一个就会把子代理进程变成孤儿。
 	r.AddCleanup(bash.Manager.KillAll)
 	r.AddCleanup(subagents.KillAll)
+	// delegate 需要知道仓库根（worktree 的锚点），所以单独构造。
+	//
+	// 必须与 subagent_output / subagent_kill **共用同一个 Manager**：
+	// delegate 往里写任务，output/kill 从里读。各自 new 一个的话，模型永远
+	// 看不到自己刚派出去的任务 —— 实测表现是 subagent_output 一律报
+	// "找不到该子代理任务（id 可能已过期或被回收）"。
+	delegate := NewSubagentTool(o.Subagent, o.Agents...)
+	delegate.Manager = subagents
+	delegate.RepoRoot = o.Policy.Root
+
 	// parallel 依赖 Registry 已包含其它工具，最后注册。
 	candidates := []Tool{
 		NewReadTool(o.Policy),
@@ -326,7 +498,7 @@ func DefaultRegistry(o Options) (*Registry, *BashManager) {
 		NewTodoTool(),
 		NewWebSearchTool(o.Search),
 		NewWebFetchTool(o.Fetch),
-		NewSubagentTool(o.Subagent, o.Agents...),
+		delegate,
 	}
 	// delegate 被禁用时（--disable-tools delegate / 子代理防递归）三个子代理
 	// 工具一起关：只留 output/kill 会让模型看到一堆「找不到任务」的工具。

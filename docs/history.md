@@ -1,7 +1,6 @@
-# 历史会话：检索（`--search`）与做梦（`--dream`）—— 设计稿
+# 历史会话：检索（`--search`）与做梦（`--dream`）
 
-> **状态：设计稿，未实现。** 开发顺序见 §9；实现完成后在文末追加「实现记录」，写法同
-> [pkg.md](pkg.md) 的 §14。
+> **状态：P0（检索）已实现，P1–P4 仍是设计稿。** 实现记录见 §11；开发顺序见 §9。
 >
 > 目标一句话：**能搜到过去任何一次对话里的东西，并让 agent 隔夜把其中值得长期记住的部分
 > 沉淀进 memory** —— 前者靠索引，后者靠凌晨批处理，调度只负责把执行体按时拉起来。
@@ -157,8 +156,10 @@ e:\go\acp-agent · 2026-12-11 20:31 · 命中 3 条 · 12 条消息
 ## 4. 命令面
 
 ```bash
-acp-agent --search "关键词" [--root <项目>] [--since 7d] [--role user] \
-                          [--include-tools] [--limit N] [--json] [--rebuild]
+acp-agent --search "关键词" [--root <项目>] [--since 7d] [--search-role user] \
+                          [--include-tools] [--search-limit N] [--search-hits N] \
+                          [--search-sort time] [--search-json] [--search-rebuild]
+acp-agent --reindex                 # 只同步索引后退出
 acp-agent --dream [--since 24h|7d|--all] [--max-sessions N] [--max-tokens N] \
                   [--dry-run] [--dry-run] [--json] [--purge]
 acp-agent --dream install [--at 02:00] [--root <项目>]
@@ -166,9 +167,11 @@ acp-agent --dream uninstall
 acp-agent --dream status
 ```
 
-实现位置：`cmd/acp-agent/searchcli.go` / `dreamcli.go`，解析方式照 `handlePiCatalog`
-（`pimode.go:194`）的既有模式 —— **第一个非 flag 参数是子命令，且必须在 `-p` 之前截获**，
-否则 prompt 里出现 `--search` 会被吃成命令。
+实现位置：`cmd/acp-agent/searchcli.go`（已实现）/ `dreamcli.go`（待实现）。
+
+命名上与设计稿的差异：`--role` 已被子代理占用（`--role worker`），所以过滤角色改叫
+`--search-role`；`--limit` / `--hits` / `--json` / `--rebuild` 同理加 `search-` 前缀，
+免得和将来的子命令抢名字。`--search` 在 `LoadConfig()` **之前**截获 —— 没配 API key 也能查历史。
 
 TUI（P3）：`/find <词>` 复用同一份查询，结果可 `↑↓` 选、回车等价 `--session <id>`；
 `/dream` 显示上次做梦的时间/条数/写入记忆数。
@@ -305,13 +308,13 @@ Register-ScheduledTask -TaskName 'acp-agent-dream' -Action $action -Trigger $tri
 
 ## 9. 分期
 
-| 期 | 内容 | 估量 |
-|---|---|---|
-**P0** | root 大小写迁移；`internal/sessionindex`（schema/增量重建/查询）；`--search`；CLI 与索引测试 | ~500–600 行 |
-**P1** | `--dream`（水位/预算/日志/提炼 prompt/`Remember`）；`--dry-run` | ~400 行 |
-**P2** | `--dream install/uninstall/status`（PowerShell + VBS 隐藏 + 启动补做） | ~250 行 |
-**P3** | TUI `/find`、`/dream`；命中片段 `↑↓` 选择并载入会话 | ~300 行 |
-**P4** | gse 预分词 FTS 列；Pi 原生 jsonl 纳入；语义检索（`memory/embed` 混合排序） | ~500 行 |
+| 期 | 内容 | 估量 | 状态 |
+|---|---|---|---|
+| **P0** | `internal/sessionindex`（schema/增量重建/查询）；`--search` / `--reindex`；索引与 CLI 测试 | ~500–600 行 | **已完成**（§11） |
+**P1** | `--dream`（水位/预算/日志/提炼 prompt/`Remember`）；`--dry-run` | ~400 行 | 待做 |
+**P2** | `--dream install/uninstall/status`（PowerShell + VBS 隐藏 + 启动补做） | ~250 行 | 待做 |
+**P3** | TUI `/find`、`/dream`；命中片段 `↑↓` 选择并载入会话 | ~300 行 | 待做 |
+**P4** | gse 预分词 FTS 列；Pi 原生 jsonl 纳入；语义检索（`memory/embed` 混合排序） | ~500 行 | 待做 |
 
 **先做 P0 + P1**（手工跑一次做梦，看提炼质量），确认价值后再装计划任务 —— 否则是在
 "每天 2 点跑一个还没调好的 prompt"上白烧 token。
@@ -341,3 +344,58 @@ Register-ScheduledTask -TaskName 'acp-agent-dream' -Action $action -Trigger $tri
 ```
 
 （探测脚本是一次性的，不在仓库里；`tmp/` 被 gitignore，且 `go test ./...` 会编译它，用完即删。）
+
+---
+
+## 11. 实现记录（P0，2026-12-14）
+
+### 文件
+
+| 文件 | 内容 |
+|---|---|
+`internal/sessionindex/sessionindex.go` | 索引库 schema、增量同步、查询、片段截取 |
+`internal/sessionindex/sessionindex_test.go` | 7 个用例：主路径、增量、跳过、清理、工具输出、过滤、重建、FTS 元字符注入 |
+`cmd/acp-agent/searchcli.go` | `--search` / `--reindex` 的解析、同步、打印、`--since` 解析 |
+`cmd/acp-agent/searchcli_test.go` | `parseSince`、空结果提示、命中渲染（含工具结果标签与 `--session` 续聊提示） |
+`cmd/acp-agent/main.go` | 新增 flag 与早退分支（在 `LoadConfig()` 之前） |
+
+### 与设计稿的差异（6 处）
+
+1. **root 迁移不写代码，用一次性脚本跑过了**：扫 333 个库、68 个分组就地改小写
+   （`UPDATE sessions SET root=lower(root)`），0 条需要跨库搬迁 —— 因为目录名本来就是按
+   归一化后的 root 算的（`sha1("e:\go\acp-agent")` = `c12325c3260e`，与现存分区目录一致）。
+   代码里因此**没有**任何迁移/兼容逻辑。
+2. **索引多了两列/一张表**：`sessions.lib`（分区目录名，用于按库做差集清理）、
+   `libs(lib, fp)`（库级文件指纹）。
+3. **库级指纹跳过**：只 stat `sessions.db` + `sessions.db-wal` 的 (size, mtime) 拼成指纹；
+   没变就整库跳过。不这么做每次 `--search` 要 4.7 s（333 个库逐个打开），加了之后 **291 ms**。
+   不能只看主库文件：WAL 模式下写入先落 `-wal`，主库在 checkpoint 前不动。
+4. **FTS 召回要二次校验**：trigram 的 phrase 语义是「这些 3 字符窗口都出现」，**不要求连续**
+   —— 实测查「共同关键字」会召回「共同关键字节流」。所以 FTS 粗筛后用
+   `strings.Contains(lower(text), lower(query))` 再过一遍（`containsFold`）。
+5. **`dropAll` 不能 `DELETE FROM msgs_fts`**：external content 表直接 DELETE 会报
+   `cannot DELETE from contentless/external content fts5 table`，硬删还会把索引弄成
+   `database disk image is malformed`。正确做法：只 `DELETE FROM msgs`（触发器连带删 fts），
+   最后 `INSERT INTO msgs_fts(msgs_fts) VALUES('rebuild')` 兜底。
+6. **flag 名字加 `search-` 前缀**：`--role` 已被子代理占用，所以是 `--search-role`；
+   `--limit/--hits/--json/--rebuild` 同理（见 §4）。
+
+### 实测（本机，333 个库 / 313 条会话）
+
+```
+首次全量建索引（--reindex）  36 s（解码 298 条会话）
+增量同步（全部指纹命中）      291 ms
+FTS 查询（3 字以上）          3–5 ms
+LIKE 查询（2 字兜底）         51 ms
+索引体积                     38.6 MB
+```
+
+### 已知限制
+
+1. **工具输出默认不参与匹配**：索引里有（`kind='tool'`，截断 2 KB），但要 `--include-tools`
+   或 `--search-role tool` 才匹配。想搜报错原文时必须显式打开。
+2. **assistant 正文截断 8 KB**：超长回复的后半段搜不到（索引体积的折中）。
+3. **2 字词走 LIKE 全表扫**（51 ms，可接受但不走索引）；P4 的 gse 预分词列才彻底解决。
+4. **`--since` 用的是会话的 `updated_at`**，不是消息时间：一个老会话今天被续聊过，就会被
+   算进 `--since 7d`。
+5. **Pi 原生 jsonl（285 MB）未纳入**，见 P4。

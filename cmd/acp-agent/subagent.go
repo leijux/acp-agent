@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/leijux/acp-agent/internal/acp"
+	"github.com/leijux/acp-agent/internal/tools"
+	"github.com/leijux/acp-agent/internal/tui"
 	coreagent "github.com/leijux/acp-agent/internal/agent"
 )
 
@@ -43,6 +45,10 @@ type SubagentConfig struct {
 	Permissions string `json:"permissions,omitempty"`
 	// Env 追加环境变量，格式 KEY=VALUE。
 	Env []string `json:"env,omitempty"`
+	// KeepOnInterrupt 为 true 时，用户按 Esc / Ctrl-C 只停当前 turn，
+	// 不连带终止后台子代理（默认会全部终止：用户以为停了，
+	// 但子代理还在改文件是最坏的预期）。
+	KeepOnInterrupt bool `json:"keepOnInterrupt,omitempty"`
 }
 
 // isSelf 报告是否要启动自身。
@@ -158,14 +164,38 @@ func (a *app) resolveModelID() string {
 
 // runSubagent 实现 tools.SubagentRunner：起一个 ACP 子代理，跑一轮，返回文本。
 func (a *app) runSubagent(ctx context.Context, role, task string) (string, error) {
-	return a.runSubagentIn(ctx, a.cfg.Root, role, task)
+	out, err := a.runSubagentOutcome(ctx, a.cfg.Root, role, task)
+	return out.Text, err
 }
 
 // runSubagentIn 让子代理在指定工作目录里跑（ACP 会话用会话自己的 cwd）。
 func (a *app) runSubagentIn(ctx context.Context, root, role, task string) (string, error) {
+	out, err := a.runSubagentOutcome(ctx, root, role, task)
+	return out.Text, err
+}
+
+// runSubagentSpec 是 tools.SubagentRunnerEx 的实现：把 worktree 当 --root。
+//
+// worktree 由 Manager 建好（它管任务生命周期），这里只负责「在哪个目录起进程」。
+// 子代理的 --root 跟着变，所以它读写文件、跑 git 都落在自己那份工作区里。
+func (a *app) runSubagentSpec(ctx context.Context, root string, spec tools.SubagentRunSpec) (tools.SubagentOutcome, error) {
+	dir := root
+	if spec.Worktree != "" {
+		dir = spec.Worktree
+	}
+	out, err := a.runSubagentOutcome(ctx, dir, spec.Role, spec.Task)
+	if spec.Worktree != "" && out.Text != "" {
+		// 让主 agent 一眼知道结论来自哪份工作区（它要按这个路径去 merge/apply）。
+		out.Text = fmt.Sprintf("[worktree %s]\n%s", spec.Worktree, out.Text)
+	}
+	return out, err
+}
+
+// runSubagentOutcome 是真正拉起子代理进程的地方，返回结构化结果。
+func (a *app) runSubagentOutcome(ctx context.Context, root, role, task string) (tools.SubagentOutcome, error) {
 	spec, err := a.buildSpecIn(root, role)
 	if err != nil {
-		return "", err
+		return tools.SubagentOutcome{}, err
 	}
 
 	started := time.Now()
@@ -192,17 +222,29 @@ func (a *app) runSubagentIn(ctx context.Context, root, role, task string) (strin
 	})
 	if err != nil {
 		a.subagentDone(role, started, 0, "", fmt.Errorf("启动失败: %w", err))
-		return "", fmt.Errorf("子代理启动失败: %w", err)
+		// 标成 fatal：exe 找不到 / 权限不足 / ACP 握手失败，重试只会白再花一次
+		// 启动成本与权限询问（Manager 看到 ErrSubagentFatal 就不再重试）。
+		return tools.SubagentOutcome{}, fmt.Errorf("%w: %v", tools.ErrSubagentFatal, err)
 	}
 	defer sub.Close()
 
 	res, err := sub.Prompt(ctx, task)
 	if err != nil {
 		a.subagentDone(role, started, 0, "", err)
-		return "", err
+		return tools.SubagentOutcome{}, err
 	}
 	a.subagentDone(role, started, res.ToolCalls, res.Text, nil)
-	return formatSubagentResult(role, res), nil
+
+	out := tools.SubagentOutcome{
+		Text:       formatSubagentResult(role, res),
+		ToolCalls:  res.ToolCalls,
+		StopReason: res.StopReason,
+		Turns:      1, // 一次 Prompt = 一轮；子代理不接续对话
+	}
+	if res.Usage != nil {
+		out.Tokens = res.Usage.Total
+	}
+	return out, nil
 }
 
 // subagentDone 收尾一行：成功报工具次数/耗时并预览结论，失败报原因。
@@ -536,5 +578,31 @@ func (p *prefixWriter) Flush() {
 		n := p.dropped
 		p.dropped = 0
 		p.emitDropped(n)
+	}
+}
+
+// killSubagentsOnInterrupt 返回 Esc/Ctrl-C 时的清理函数：终止全部后台子代理。
+//
+// 为什么默认要杀：用户按中断的意思是「停下」，而子代理仍然在改文件是最坏的预期
+// （界面显示已中断、磁盘上却继续变动）。只想停当前轮的人用
+// --keep-subagents-on-interrupt。turn **正常结束**不触发这里 —— 后台委派如果
+// 一收尾就被杀，那 delegate 就退化成同步调用了。
+func (a *app) killSubagentsOnInterrupt(ui *tui.UI) func() {
+	if a.cfg.Subagent != nil && a.cfg.Subagent.KeepOnInterrupt {
+		return nil
+	}
+	return func() {
+		m := tools.Subagents(a.rawReg)
+		if m == nil {
+			return
+		}
+		n := m.Running() + m.Queued()
+		if n == 0 {
+			return
+		}
+		m.KillAll()
+		if a.term != nil {
+			a.term.printf("%s\n", a.term.paint(cDim, fmt.Sprintf("已终止 %d 个后台子代理任务", n)))
+		}
 	}
 }

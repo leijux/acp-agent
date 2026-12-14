@@ -35,6 +35,10 @@ func (a *app) setKind(k tui.BlockKind) {
 type turnCtl struct {
 	mu     sync.Mutex
 	cancel context.CancelFunc
+	// onStop 在中断时额外执行（用来终止后台子代理）。
+	//
+	// 不能放进 set()：一个 turn 结束会把 cancel 置空，但 onStop 是会话级的。
+	onStop func()
 }
 
 func (c *turnCtl) set(fn context.CancelFunc) {
@@ -45,10 +49,13 @@ func (c *turnCtl) set(fn context.CancelFunc) {
 
 func (c *turnCtl) stop() {
 	c.mu.Lock()
-	fn := c.cancel
+	fn, onStop := c.cancel, c.onStop
 	c.mu.Unlock()
 	if fn != nil {
 		fn()
+	}
+	if onStop != nil {
+		onStop()
 	}
 }
 
@@ -86,6 +93,7 @@ func (a *app) tuiRepl(ctx context.Context, cont bool) error {
 	ui.OnResize(func(w, _ int) { a.term.setCols(w) })
 
 	ctl := &turnCtl{}
+	ctl.onStop = a.killSubagentsOnInterrupt(ui)
 	ui.OnInterrupt(ctl.stop)
 	// 鼠标拖选：松开左键就把选中的文本写剪贴板。丢到 goroutine，
 	// 别让 PowerShell 的启动时间堵住界面。

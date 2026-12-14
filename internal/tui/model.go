@@ -916,11 +916,20 @@ func (m *Model) layout() {
 	m.vp.SetHeight(vpH)
 }
 
+// contentWidth 是正文可用的列数：比终端宽度少 1 列。
+//
+// 为什么要减一：在最后一列写字符会让多数终端自动换行（DECAWM），
+// 于是一行内容在屏幕上占两行 —— bubbletea 的行内重绘会因此错位。
+// 表格（mdRenderer 按宽度画边框）与 wrapLine（硬折行后每行恰好等于 cols）
+// 都会产生「刚好写满」的行，所以必须从源头留一列。
 func (m *Model) contentWidth() int {
 	if m.width <= 0 {
 		return 80
 	}
-	return m.width
+	if m.width <= 1 {
+		return m.width
+	}
+	return m.width - 1
 }
 
 // clear 清空全部内容（/new 的 ResetMsg 与 /freeze 落盘后都用它）。

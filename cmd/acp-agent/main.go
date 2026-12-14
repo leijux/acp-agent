@@ -139,7 +139,20 @@ type flags struct {
 	noSubagent    bool
 	subagentCmd   string
 	// role 是子代理角色（只由主进程传给子代理，不进 config.json）。
-	role          string
+	role            string
+	maxSubagents    int
+	keepSubagents   bool
+	// --search / --reindex：历史会话检索（见 docs/history.md）
+	search        string
+	searchSince   string
+	searchRole    string
+	searchTools   bool
+	searchLimit   int
+	searchHits    int
+	searchSort    string
+	searchJSON    bool
+	searchRebuild bool
+	reindex       bool
 	noMCP         bool
 	webSearch     string
 	webSearchKey  string
@@ -216,6 +229,18 @@ func newFlagSet(f *flags) *flag.FlagSet {
 	fs.BoolVar(&f.noSubagent, "no-subagent", false, "禁用 delegate（不启动 ACP 子代理）")
 	fs.StringVar(&f.subagentCmd, "subagent", "", "子代理可执行文件（默认 self：自身以 --acp 模式启动）")
 	fs.StringVar(&f.role, "role", "", "子代理角色：worker/researcher/reviewer/oracle/planner（只由主进程传给子代理）")
+	fs.IntVar(&f.maxSubagents, "max-subagents", 0, "全局并发子代理上限（默认 4，超出的排队）")
+	fs.BoolVar(&f.keepSubagents, "keep-subagents-on-interrupt", false, "Esc/Ctrl-C 只停当前轮，不终止后台子代理")
+	fs.StringVar(&f.search, "search", "", "检索历史会话（跨项目全文搜索）后退出")
+	fs.StringVar(&f.searchSince, "since", "", "--search 只看这段时间之后更新过的会话：7d / 24h / 2w / 2026-12-01")
+	fs.StringVar(&f.searchRole, "search-role", "", "--search 只看某类消息：user / assistant / tool")
+	fs.BoolVar(&f.searchTools, "include-tools", false, "--search 让工具输出也参与匹配（默认不参与）")
+	fs.IntVar(&f.searchLimit, "search-limit", 10, "--search 最多返回多少个会话")
+	fs.IntVar(&f.searchHits, "search-hits", 3, "--search 每个会话最多显示几条命中")
+	fs.StringVar(&f.searchSort, "search-sort", "", "--search 排序：relevance（默认）/ time")
+	fs.BoolVar(&f.searchJSON, "search-json", false, "--search 输出 JSON（给脚本用）")
+	fs.BoolVar(&f.searchRebuild, "search-rebuild", false, "--search 前全量重建索引")
+	fs.BoolVar(&f.reindex, "reindex", false, "只同步索引后退出（不查询）")
 	fs.BoolVar(&f.noMCP, "no-mcp", false, "不连接任何 MCP server")
 	fs.StringVar(&f.webSearch, "web-search", "", "web_search 后端：duckduckgo/searxng/tavily/brave/exa/off")
 	fs.StringVar(&f.webSearchKey, "web-search-key", "", "web_search 后端的 API key（searxng/duckduckgo 不需要）")
@@ -356,6 +381,25 @@ func run() error {
 	if f.listEndpoints {
 		printEndpoints()
 		return nil
+	}
+	// 检索不需要 provider/配置：放在 LoadConfig 之前，也就能在没有 API key
+	// （或用错配置）的环境里查历史。
+	if f.search != "" || f.reindex {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return runSearch(ctx, os.Stdout, os.Stderr, searchOpts{
+			Text:         f.search,
+			Root:         f.root,
+			Since:        f.searchSince,
+			Role:         f.searchRole,
+			IncludeTools: f.searchTools,
+			Limit:        f.searchLimit,
+			Hits:         f.searchHits,
+			Sort:         f.searchSort,
+			JSON:         f.searchJSON,
+			Rebuild:      f.searchRebuild,
+			Quiet:        f.reindex && f.search == "",
+		})
 	}
 
 	cfg, err := LoadConfig()
@@ -615,6 +659,13 @@ func newApp(ctx context.Context, cfg Config, prov agent.Provider, model agent.Mo
 		}
 		return ap.runSubagent(ctx, role, task)
 	}
+	// 结构化版：worktree 隔离与用量回传靠它（Manager 优先用它）。
+	var runnerEx tools.SubagentRunnerEx = func(ctx context.Context, spec tools.SubagentRunSpec) (tools.SubagentOutcome, error) {
+		if ap == nil {
+			return tools.SubagentOutcome{}, fmt.Errorf("子代理尚未就绪")
+		}
+		return ap.runSubagentSpec(ctx, cfg.Root, spec)
+	}
 
 	// web 能力（web_search / web_fetch）由 internal/web 提供；
 	// 构造失败（如 tavily 缺 key）时降级为关闭，而不是拦住整个启动。
@@ -654,8 +705,10 @@ func newApp(ctx context.Context, cfg Config, prov agent.Provider, model agent.Mo
 		},
 		NoContextFile: cfg.NoContextFiles,
 		ToolOptions: &tools.Options{
-			Memory:   memStore,
-			Subagent: runner,
+			Memory:       memStore,
+			Subagent:     runner,
+			SubagentEx:   runnerEx,
+			MaxSubagents: cfg.MaxSubagents,
 			Search:   searchProvider,
 			Fetch:    fetchProvider,
 			Disable:  registryDisable(cfg, webUsable),
@@ -701,6 +754,11 @@ func newApp(ctx context.Context, cfg Config, prov agent.Provider, model agent.Mo
 	//
 	// 注意 context_* 四个工具由 agent.New 在门禁视图上注册，不过那层门禁 ——
 	// 这是有意的：它们只读写会话历史，不碰文件/进程，压缩是模型自主行为。
+	// 子代理任务的审计日志：`-r` 的子任务区数据源（子代理本身不落会话）。
+	if m := tools.Subagents(reg); m != nil {
+		m.OnFinish = recordSubagentJob(sessID, cfg.Root)
+	}
+
 	mgr, err := connectMCP(ctx, cfg, reg, term, false)
 	if err != nil {
 		return nil, err

@@ -27,7 +27,13 @@ type terminal struct {
 	out    io.Writer
 	errOut io.Writer
 	color  bool
-	quiet  bool // -p 模式：正文不流式重复输出，日志走 stderr
+	// raw 表示输出目标不是终端（管道/重定向/测试 buffer）：正文 Markdown 里
+	// 需要「排版」的东西（表格对齐空格）一律原样输出，方便下游程序消费。
+	//
+	// 与 color 分开：无色（NO_COLOR / --no-color）但仍在终端里看时，表格
+	// 应该继续画（只是不带颜色），而不是退化成一堆 `| a | b |`。
+	raw   bool
+	quiet bool // -p 模式：正文不流式重复输出，日志走 stderr
 	// cols 非 0 时直接当作终端列数（测试或已知宽度）。
 	// 用 atomic：界面 goroutine 在 resize 时写，渲染侧算表格宽度时读，
 	// 后者只在持 t.mu 时调用，所以不能靠 t.mu 保护（会自锁）。
@@ -39,8 +45,9 @@ type terminal struct {
 }
 
 func newTerminal(out io.Writer, noColor bool) *terminal {
-	color := !noColor && isTTY(out)
-	t := &terminal{out: out, errOut: os.Stderr, color: color}
+	tty := isTTY(out)
+	color := !noColor && tty
+	t := &terminal{out: out, errOut: os.Stderr, color: color, raw: !tty}
 	t.md = newMDRenderer(t)
 	return t
 }

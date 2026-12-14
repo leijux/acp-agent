@@ -129,8 +129,8 @@ func TestSubagentKill(t *testing.T) {
 			}
 			out := &SubagentOutputTool{Manager: mgr}
 			ores, _ := out.Execute(ctx_(), Args{"id": id})
-			if !strings.Contains(ores.Text(), "killed") {
-				t.Fatalf("状态应显示 killed: %q", ores.Text())
+			if !strings.Contains(ores.Text(), string(SubagentCancelled)) {
+				t.Fatalf("状态应显示 cancelled: %q", ores.Text())
 			}
 			return
 		}

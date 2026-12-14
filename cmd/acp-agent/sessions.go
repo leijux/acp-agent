@@ -246,6 +246,16 @@ func resolveResume(sel string, store sessionStore, in *bufio.Reader, out io.Writ
 	for i, si := range infos {
 		fmt.Fprintf(out, "  %2d  %s  %s\n", i+1, si.ModTime.Format("2006-01-02 15:04"), si.summary())
 	}
+	// 子任务：底部成组、不参与编号。
+	//
+	// 子代理以 --no-session 跑，所以这里读的是审计日志（subagent-jobs.jsonl），
+	// 不是会话库 —— 它们没有可续聊的会话，只留「谁干了什么」。
+	if subs := loadSubagentJobs(store.root, 10); len(subs) > 0 {
+		fmt.Fprintf(out, "  -- 后台子任务（%d，不参与编号）-------------------------\n", len(subs))
+		for _, rec := range subs {
+			fmt.Fprintln(out, subagentJobLine(rec))
+		}
+	}
 	fmt.Fprintf(out, "选择编号 [1]（q 取消）: ")
 
 	line, err := in.ReadString('\n')

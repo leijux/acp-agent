@@ -39,6 +39,8 @@ type Config struct {
 	DisableTools []string `json:"disableTools,omitempty"`
 	// Subagent 控制 delegate 工具如何启动子代理（默认自身 + --acp）。
 	Subagent *SubagentConfig `json:"subagent,omitempty"`
+	// MaxSubagents 是全局并发的子代理上限（0 = 默认 4）。超出的排队，不报错。
+	MaxSubagents int `json:"maxSubagents,omitempty"`
 	// NoMCP 为真时不连接任何 MCP server（子代理默认开启，避免背着主进程的远程工具）。
 	NoMCP bool `json:"noMCP,omitempty"`
 	// MCPConfig 是 MCP server 配置文件的路径；为空时按默认位置查找。
@@ -356,6 +358,15 @@ func (c *Config) applyFlags(f *flags) {
 	}
 	if f.role != "" {
 		c.Role = f.role
+	}
+	if f.maxSubagents > 0 {
+		c.MaxSubagents = f.maxSubagents
+	}
+	if f.keepSubagents {
+		if c.Subagent == nil {
+			c.Subagent = &SubagentConfig{}
+		}
+		c.Subagent.KeepOnInterrupt = true
 	}
 	if f.webSearch != "" {
 		c.ensureWeb()

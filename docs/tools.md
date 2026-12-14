@@ -37,8 +37,8 @@ results := ex.Execute(ctx, []tools.Call{
 | `todo` | ❌ | 内存态任务清单（replace/add/update/list） |
 | `web_search` | ✅ | 多 query 并发检索；后端在 `internal/web`（duckduckgo 免 key / searxng / tavily / brave / exa） |
 | `web_fetch` | ✅ | 抓正文：HTML→纯文本（去 nav/footer/script，代码块保留围栏）、GB18030/UTF-16 自动解码、字节+字符双上限 |
-| `delegate` | ❌ | 子代理委派：通过 **ACP** 拉起子进程（默认自身），**默认后台跑**、立即返回 jobId |
-| `subagent_output` | ✅ | 读后台子代理结论：不给 id 列出全部，`wait=exit` 阻塞到结束（TUI 下转为转后台等待 + 自动唤醒）|
+| `delegate` | ❌ | 子代理委派：通过 **ACP** 拉起子进程（默认自身），**默认后台跑**、立即返回 jobId；`tasks[].dependsOn` 做 DAG，全局并发默认 4（超出的排队） |
+| `subagent_output` | ✅ | 读后台子代理结论：不给 id 列出全部（含 queued/skipped），`wait=exit` 等到终态（TUI 下转为转后台等待 + 自动唤醒）；`cleanup=true` 删工作区 |
 | `subagent_kill` | ❌ | 终止后台子代理任务（`id` 或 `all`） |
 | `parallel` | ❌ | 元工具：模型一次提交多个只读调用，本地并发执行 |
 | `context_check` | ✅ | 看上下文占用与 kernel 推荐的可压区间（后端由 agent 注入） |

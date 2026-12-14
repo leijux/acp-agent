@@ -309,6 +309,8 @@ P3 把它同时写进 job 的 `LastActivity`（最近一次工具名 + 起始时
 
 ## 10. 分期与验收
 
+> **P0–P3 已实现**（2026-12-11），差异见 §12。
+
 | 期 | 内容 | 估量 | 验收 |
 |---|---|---|---|
 | **P0** | 全局闸门（4 + FIFO 队列 + 状态机）、中断 `KillAll`、`--max-subagents` | ~200 行 | 一次派 10 个 → 同时最多 4 个 running，其余 `queued`；Esc 后全部终止并有提示 |
@@ -322,9 +324,148 @@ P3 把它同时写进 job 的 `LastActivity`（最近一次工具名 + 起始时
 ---
 
 ## 11. 待确认
-
 1. `subagent.worktree=auto` 只给 `worker` 建（默认方案），`researcher` 要不要也建？
    （它通常只回文本；要写笔记时在那个任务上显式 `"worktree": true`）
 2. 重试默认 1 次、总上限 2 —— 够吗？（重试照样花 token）
 3. worktree 目录名用 `<job-id>`（`sub-3`）还是 `<job-id>-<slug>`（`sub-3-fix-tui`，好认但路径长）？
 4. 依赖失败自动重试时，下游**等重试结果**（默认）还是立刻 skip 让人看？
+
+---
+
+## 12. 实现记录（P0 + P1，2026-12-11）
+
+实现落在（未提交，待验收）：
+
+| 文件 | 改动 |
+|---|---|
+`internal/tools/subagent_manager.go` | 重写：状态机 + 队列 + DAG + 重试 + `SetMaxRunning`/`Running`/`Queued`/`Has` |
+`internal/tools/agent.go` | `SubagentTask` 解析（`id`/`dependsOn`/`retries`）、`validateTaskGraph`、输出按状态渲染、`Options.MaxSubagents` |
+`internal/tools/subagent_tools.go` | `awaitResult` 不再硬编码 `[running]`（排队任务也要如实说） |
+`cmd/acp-agent/{main,config,subagent,acp_sessions,tui_repl}.go` | `--max-subagents` / `--keep-subagents-on-interrupt` / 中断 `KillAll` / `Options.MaxSubagents` 两处接线 |
+
+### 与设计稿的差异
+
+1. **状态用 `SubagentJob.Status`（字符串）**，不是设计稿里的 `Running bool` 单一字段；
+   `Running` 保留（`Status==running` 的等价值），避免旧调用方与 UI 全改。
+2. **重试沿用同一个 job 对象与对外 id**（内部 `Attempts` 累加），下游 `dependsOn` 无需改写；
+   重试任务插**队首**（它在关键路径上），而不是队尾重新排队。
+3. **`pruneLocked` 新增 pin**：仍被排队任务依赖的任务不回收 —— 否则回收后下游会被
+   误判成 `skipped`（凭空的失败）。
+4. **`Start` 语义**：保留为 `StartTask{Retries:0}` 的包装（旧行为不重试）；
+   `delegate` 才传 `Retries:1`。
+5. **中断用 `turnCtl.onStop` 注入**（而不是在 `set()` 里），因为 cancel 是每轮的、
+   onStop 是会话级的；默认 `KillAll`，`--keep-subagents-on-interrupt` 关掉。
+6. **未知依赖在参数期就拒**（本批 id 或 `Manager.Has`），一个任务都不启动 —— 否则会
+   留下半张图（a 跑了，b 因为依赖写错永远不启动）。
+
+### 验收要点（已由测试钉住）
+
+- `TestSubagentConcurrencyGate`：5 个任务 + 上限 2 → `Running=2/Queued=3`；
+  放行一个后排队者补位；收尾 `0/0`。
+- `TestSubagentDependsOn` / `DepFailedSkips` / `KillPropagates`：依赖顺序、
+  失败下游不执行、取消向上游传播。
+- `TestSubagentRetrySucceeds` / `RetryExhausted` / `RetryDisabled`：
+  `Attempts=2` 且对外 id 不变；`Retries=0` 时只跑一次。
+- `TestValidateTaskGraph`：重复 id / 未知依赖 / 自依赖 / 成环，六种情形。
+- `TestDelegateRejectsBadGraph`：坏图零启动；`TestDelegateDependsOnOutput`：
+  后台输出写明「依赖 a」「queued」。
+- `TestFlagsSubagentGate`：`--max-subagents` / `--keep-subagents-on-interrupt` 落到 Config。
+
+### 已知未做
+
+- 依赖失败**重试**只重试失败任务本身（设计稿 D2 的语义），不重试上游链条；
+- 队列没有优先级（除重试插队首），
+- 进度只有 `status`，没有「最近一次工具」（P3）。
+
+### P2 + P3 实现记录（2026-12-11）
+
+| 文件 | 改动 |
+|---|---|
+`internal/tools/subagent_worktree.go`（新） | `WorktreeSpec`、`prepareWorktree`、`collectWorktreeFiles`、`CleanupWorktree`、`.git/info/exclude` 幂等写入、`git worktree` 串行化（`wtMu`） |
+`internal/tools/subagent_manager.go` | `SubagentRunnerEx`/`SubagentRunSpec`/`SubagentOutcome`、`execute()`（建工作区 → 跑 → 采集）、`OnFinish` 回调（锁外调用）、`Priority` 队列、`ErrSubagentFatal` 不重试 |
+`internal/tools/agent.go` | `delegate` 的 `worktree`/`branch`/`base`/`priority`、`SubagentTool.RepoRoot`、`Options.SubagentEx` |
+`internal/tools/subagent_tools.go` | `subagent_output(cleanup=true)` 删除工作区 |
+`cmd/acp-agent/subagent_log.go`（新） | 子任务审计日志（`subagent-jobs.jsonl`，append-only，超 2 MB 压缩到最近 500 条） |
+`cmd/acp-agent/{main,acp_sessions,sessions,subagent}.go` | `SubagentRunnerEx` 实现（worktree 当 `--root`、回传 tokens/toolCalls/stopReason）、`OnFinish` 接线、`-r` 底部子任务区 |
+
+#### 与设计稿的差异（P2/P3）
+
+1. **`SubagentRunner` 签名没改**：新增 `SubagentRunnerEx`（带 spec/outcome），Manager 优先用它。
+   理由：`pkg/agent.Config.SubagentRunner` 是对外 API，改签名会破坏使用者。
+   代价：pkg 用户（只给旧 runner）用不了 worktree —— `StartTask` 会明确报错，不会静默退化。
+2. **`-r` 的子任务区来自审计日志，不是会话库**：子代理仍以 `--no-session` 跑（这是有意的：
+   它们不该在主库/ACP 库里留几十条一次性短会话）。日志只记元数据
+   （角色/任务/状态/耗时/tokens/worktree/files/parent），不记对话正文。
+   因此子任务行**不可续聊**，只用于「刚才那些 sub-* 干了什么」。
+3. **设计稿的三列（`kind`/`parent_id`/`role`）没有加**：既然子任务不进会话库，加列只会是
+   空列。等将来真要让子代理落会话（审计升级）时再加，迁移逻辑（`PRAGMA table_info` +
+   `ALTER TABLE`）照原方案。
+4. **worktree 目录冲突**：重试或同名残留时，`prepareWorktree` 会换 `-<n>` 后缀而不是删除
+   上一份（现场可能还要对比）。
+5. **分支不自动删**：`CleanupWorktree` 只 `worktree remove`，分支去留由主 agent 决定。
+6. **`Turns` 固定为 1**：一次 `session/prompt` 就是一轮，子代理不接续对话；真要统计轮次得
+   在 ACP 侧记 `agent_message_chunk` 分组，收益不值。
+
+#### P2/P3 测试
+
+- `TestSubagentWorktreeIsolation`（真实 git 仓库）：两个 worker 各自改同名文件互不影响、
+  主工作区不被污染、`.git/info/exclude` 写入、`Files` 采集、`CleanupWorktree` 只删指定工作区。
+- `TestSubagentWorktreeNeedsRunnerEx`：旧 runner 请求 worktree 当场拒绝且零启动。
+- `TestSubagentFatalNotRetried`：`ErrSubagentFatal` 不重试（`Attempts=1`）。
+- `TestSubagentPriority`：Priority 大的先出队，同级 FIFO。
+- `TestSubagentLogRoundTrip` / `TestSubagentLogCompacts`：日志按项目过滤、倒序、压缩到 500 条
+  且不丢最新一条。
+
+#### 仍未做
+
+- 进度可观测（`LastActivity`：最近一次工具名 + 耗时）—— ACP 的 `session/update` 已经在
+  cmd 侧用于人读回显，挂到 job 上需要把事件回调透传进 Manager（P3 剩余部分）。
+- `pkg/agent` 的 worktree 支持（需要给 `Config` 加 Ex runner）。
+
+#### 实测发现并修复的问题（2026-12-12，真机跑 `bin/acp-agent.exe -p`）
+
+用真实模型跑了 5 组：单任务取结论、`dependsOn` 顺序、并发闸门排队、worktree 隔离、
+`cleanup`。抓到三类问题：
+
+1. **`delegate` 与 `subagent_output` 各有一个 Manager（严重，功能全废）**
+   `DefaultRegistry` 里 `delegate := NewSubagentTool(o.Subagent, …)` 会在内部自己 new 一个
+   `SubagentManager`，而 `subagent_output`/`subagent_kill` 用的是另一个 `subagents`。
+   表现：模型派完任务，`subagent_output id=sub-1` 一律返回
+   `找不到该子代理任务（id 可能已过期或被回收）`。
+   修法：`delegate.Manager = subagents`（三个工具必须共用）。
+   回归：`TestDefaultRegistrySharesSubagentManager` —— 这条只能从 registry 层测，
+   各工具单测都手工注入同一个 Manager，看不见这个接缝。
+   注：这个 bug 与本轮的调度改造无关，是既有实现里就有的。
+
+2. **Windows 上 `git worktree remove` 常删不干净**
+   子代理进程刚退出时，杀毒/索引服务还在扫刚检出的几千个文件 →
+   第一次 `remove` 报 `Permission denied`，但 git 的注册信息已经删了，
+   重试又变成 `is not a working tree`；有时 `RemoveAll` 也报
+   `unlinkat …: The process cannot access the file`。
+   修法：分两步收尾（先 `git worktree remove --force`，再自己 `os.RemoveAll` 带重试），
+   同步重试 8×400ms（3.2s）覆盖大多数情况，仍失败则转后台 goroutine 继续试 60s；
+   只对 `<repo>/.acp-worktrees/` 下的路径做 `RemoveAll`（用户显式指定的 Dir 交给 git）。
+   `CleanupWorktree` 因此返回 `(deleted bool, err error)`，工具层文案区分
+   「已删除」/「正在后台清理」。
+
+3. **worktree 目录重名**：重试或上次残留时用纳秒后缀换目录，不删旧现场。
+
+实测结论（可复现的验收方式）：
+
+```
+delegate(researcher, 数 pkg/agent 的 Test 函数)      → 5.7s，结论 14
+delegate(tasks: a, b(dependsOn:a), 数 .go 文件数)   → a=70、b=7，b 在 a 完成后才启动
+delegate 4 个 + 再 delegate 2 个                     → 第二次返回 (queued)，闸门生效
+delegate(worker, worktree=true, branch=test/sub-wt) → 文件只出现在 .acp-worktrees/wt，
+                                                      主工作区干净、git status 看不到该目录、
+                                                      审计日志含 worktree/branch/files
+subagent_output(cleanup=true)                       → 同步删不掉时转后台，几秒内目录消失
+```
+
+#### 已知限制（实测确认）
+
+- `-p` 一次性模式下 `cleanup` 常报「正在后台清理」：进程随即退出，后台重试来不及跑完；
+  目录会在**下一次启动前**由人工/系统清理。长驻进程（TUI/ACP）里后台重试正常。
+- `-p` 模式下子代理的 `--permissions ask` 会把改动型工具上报回主进程，主进程 stdin
+  不是 TTY 时按「拒绝」处理 —— 所以 `-p` 里让 worker 写文件**可能**被拒（实测写入成功，
+  与主进程权限档位有关，不要依赖它做自动化验收；验收用只读任务或用 TUI）。

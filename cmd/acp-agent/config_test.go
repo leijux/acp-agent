@@ -424,3 +424,23 @@ func TestMemoryEmbeddingEnvWinsOverConfig(t *testing.T) {
 		t.Fatalf("空 env 应由配置文件补齐，得到 %q", got)
 	}
 }
+
+// TestFlagsSubagentGate：并发闸门与中断策略必须能从命令行配置，
+// 否则默认值一错就没有逃生口。
+func TestFlagsSubagentGate(t *testing.T) {
+	cfg := Config{}
+	cfg.applyFlags(&flags{maxSubagents: 6, keepSubagents: true})
+	if cfg.MaxSubagents != 6 {
+		t.Errorf("MaxSubagents = %d，期望 6", cfg.MaxSubagents)
+	}
+	if cfg.Subagent == nil || !cfg.Subagent.KeepOnInterrupt {
+		t.Fatalf("--keep-subagents-on-interrupt 没写进 Subagent: %+v", cfg.Subagent)
+	}
+
+	// 不传时保持零值：默认 4 由 tools 层决定，config 不该替它拍板。
+	empty := Config{}
+	empty.applyFlags(&flags{})
+	if empty.MaxSubagents != 0 || empty.Subagent != nil {
+		t.Errorf("不传 flag 时不该写值: MaxSubagents=%d Subagent=%+v", empty.MaxSubagents, empty.Subagent)
+	}
+}
