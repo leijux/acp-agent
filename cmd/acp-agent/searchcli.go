@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -26,6 +27,27 @@ const (
 
 // searchIndexPath 返回索引库路径。
 func searchIndexPath() string { return filepath.Join(DataDir(), "session-index.db") }
+
+// piSessionsDir 返回 pi.dev 的会话目录（<piAgentDir>/sessions）。不存在时返回空。
+//
+// 优先级：ACP_AGENT_PI_DIR（测试/多实例用）> ~/.pi/agent/sessions。
+// 通过 pi 兼容模式（--mode json / --mode rpc）跑起来的对话只存在这里。
+func piSessionsDir() string {
+	if p := os.Getenv("ACP_AGENT_PI_DIR"); p != "" {
+		if st, err := os.Stat(p); err == nil && st.IsDir() {
+			return p
+		}
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	dir := filepath.Join(home, ".pi", "agent", "sessions")
+	if st, err := os.Stat(dir); err == nil && st.IsDir() {
+		return dir
+	}
+	return ""
+}
 
 // sessionsRoot 返回主库根目录（每个子目录一个分区库）。
 func sessionsRoot() string { return filepath.Join(DataDir(), "sessions") }
@@ -59,6 +81,19 @@ func runSearch(ctx context.Context, out, errOut io.Writer, o searchOpts) error {
 		st, err = idx.Rebuild(sessionsRoot())
 	} else {
 		st, err = idx.Sync(sessionsRoot())
+	}
+	// pi 兼容模式的对话在 pi 自己的 jsonl 里（不在我们的 sessions.db），
+	// 不并进来就等于「用 pi 跑的历史一条都搜不到」。
+	if err == nil {
+		if ps, perr := idx.SyncPi(piSessionsDir()); perr == nil {
+			st.Libs += ps.Libs
+			st.Skipped += ps.Skipped
+			st.Reindexed += ps.Reindexed
+			st.Removed += ps.Removed
+			st.Errs = append(st.Errs, ps.Errs...)
+		} else {
+			st.Errs = append(st.Errs, perr.Error())
+		}
 	}
 	if err != nil {
 		return fmt.Errorf("建索引失败: %w", err)

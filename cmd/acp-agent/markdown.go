@@ -24,6 +24,9 @@ type mdRenderer struct {
 	// tableRows 是攒起来待排版的表格行。表格必须先拿到整块才能算列宽，
 	// 所以不能像其它块级元素那样逐行输出。
 	tableRows []string
+	// tableBlank 记录「表格中间出现过的空行」：GFM 里空行就是表格结束，
+	// 但模型的输出经常多空一行，严格处理会让表格下半截丢掉边框。
+	tableBlank bool
 
 	// wrotePartial 表示当前逻辑行已经吐出了一部分（超长段落提前刷出）。
 	wrotePartial bool
@@ -94,6 +97,7 @@ func (m *mdRenderer) Reset() {
 	m.fenceLang = ""
 	m.wrotePartial = false
 	m.tableRows = nil
+	m.tableBlank = false
 }
 
 func (m *mdRenderer) emit(s string) { m.t.writeRaw(s) }
@@ -115,10 +119,27 @@ func (m *mdRenderer) renderLine(line string) {
 		m.emit(m.codeLine(line))
 		return
 	}
-	// 表格行：连续以 | 开头的行属于同一张表，先攒起来，
+	// 表格行：连续含 | 的行属于同一张表，先攒起来，
 	// 等块结束（遇到非表格行或 Flush）再一次性排版。
-	if strings.HasPrefix(trimmed, "|") {
+	//
+	// 不能只认「以 | 开头」：GFM 允许**省略首尾的管道符**，两者混写也合法，
+	// 而模型（包括我们自己）经常这么写：
+	//
+	//	| 每行宽度 | conhost |        ← 有前导 |
+	//	|---|---|                    ← 分隔行
+	//	80 | 6 行 | 12 行             ← 没有前导 |
+	//
+	// 只认前导 | 的话，后两行会被当普通段落：表格只剩表头 + 空表体，
+	// 数据行全部掉出边框（“后面的每一项就不在表格里”）。
+	// 是否真是表格由 flushTable 判定（必须有分隔行），所以这里宽松一点不会误判。
+	if isTableRowCandidate(trimmed) {
 		m.tableRows = append(m.tableRows, trimmed)
+		return
+	}
+	// 空行且正在攒表格：先忍着，不 flush（flush 会把表格断开成两张）。
+	// 必须在下面那句「遇到非表格行就 flush」之前判断。
+	if trimmed == "" && len(m.tableRows) > 0 {
+		m.tableBlank = true
 		return
 	}
 	if len(m.tableRows) > 0 {
@@ -136,6 +157,14 @@ func (m *mdRenderer) renderLine(line string) {
 
 	// 空行
 	if trimmed == "" {
+		// 表格中间的空行不打断表格：模型经常在行与行之间多空一行，
+		// 按 GFM 严格语法那就是「表格结束 + 新表格」，屏上会变成半张表格
+		// 下半截没边框。先忍着，等表格真正结束（遇到非表格行或 Flush）再把
+		// 那个空行补在后面。
+		if len(m.tableRows) > 0 {
+			m.tableBlank = true
+			return
+		}
 		m.emit("\n")
 		return
 	}
@@ -447,6 +476,12 @@ func (m *mdRenderer) flushTable() {
 	if len(rows) == 0 {
 		return
 	}
+	defer func() {
+		if m.tableBlank {
+			m.tableBlank = false
+			m.t.writeRaw("\n")
+		}
+	}()
 	if m.t.raw {
 		// 非终端（管道/重定向）：原样输出，不给下游程序塞对齐空格。
 		for _, r := range rows {
@@ -488,10 +523,13 @@ func (m *mdRenderer) flushTable() {
 	if len(parsed) == 0 {
 		return
 	}
-	// 没有分隔行时也把首行当表头：渲染出来总比一坨平平的表格好看。
+	// 没有分隔行 → 按 GFM 这根本不是表格：原样输出（仍走行内渲染，
+	// 否则 `a | b` 这种普通段落里的管道会被框成一张单行表格）。
 	if aligns == nil {
-		aligns = []mdAlign{alignLeft}
-		parsed[0].header = true
+		for _, r := range rows {
+			m.emit(m.inline(r) + "\n")
+		}
+		return
 	}
 
 	cols := len(aligns)
@@ -710,4 +748,44 @@ func parseTableAligns(cells []string) ([]mdAlign, bool) {
 // 表格是唯一靠「算宽度」画边框的地方，差 1 列就是肉眼可见的错位。
 func displayWidth(s string) int {
 	return ansi.StringWidth(s)
+}
+
+// isTableRowCandidate 判断一行是不是「可能的表格行」。
+//
+// GFM 的表格允许省略首尾管道符，所以只要含 | 就算候选（两种写法混着用也合法，
+// 模型常这么写）。真正的表格判定在 flushTable 里：**必须有分隔行**，
+// 否则原样输出 —— 这样普通段落里出现一个 `a | b` 不会被框起来。
+//
+// 排除掉几类明明含 | 但不是表格的行：代码围栏、标题、引用、列表项。
+// 它们就算被误收，也会因为「没有分隔行」而原样吐出，不会画错框。
+func isTableRowCandidate(s string) bool {
+	if s == "" || !strings.Contains(s, "|") {
+		return false
+	}
+	if strings.HasPrefix(s, "```") || strings.HasPrefix(s, "~~~") {
+		return false
+	}
+	if strings.HasPrefix(s, "#") || strings.HasPrefix(s, ">") {
+		return false
+	}
+	// 列表项（- * + 1.）：`- a | b` 是列表里的文本，不是表格。
+	if len(s) >= 2 {
+		switch s[0] {
+		case '-', '*', '+':
+			if s[1] == ' ' || s[1] == '\t' {
+				return false
+			}
+		}
+	}
+	if s[0] >= '0' && s[0] <= '9' {
+		for i := 1; i < len(s) && i < 4; i++ {
+			if s[i] == '.' || s[i] == ')' {
+				return false
+			}
+			if s[i] < '0' || s[i] > '9' {
+				break
+			}
+		}
+	}
+	return true
 }

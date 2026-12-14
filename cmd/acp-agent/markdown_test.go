@@ -479,3 +479,120 @@ func TestMDTableRendersWithoutColor(t *testing.T) {
 		t.Fatalf("无色模式不该有 ANSI 序列: %q", got)
 	}
 }
+
+// TestMDTableBlankLineDoesNotSplit：表格中间的空行不能把表格切成两张。
+//
+// GFM 里空行 = 表格结束，但模型的输出经常在行与行之间多空一行；
+// 严格处理的表现是「前半截有边框、后半截变成无边框的裸行」—— 用户看到的就是
+// 「后面的每一项都不在表格里」。
+func TestMDTableBlankLineDoesNotSplit(t *testing.T) {
+	src := "| 项 | 结果 |\n|---|---|\n| a | ✓ |\n\n| b | ✓ |\n| c | ✓ |\n"
+	out := stripANSI(renderMDColorCols(t, 80, src))
+	if n := strings.Count(out, "┌"); n != 1 {
+		t.Fatalf("空行把表格切成了 %d 张:\n%s", n, out)
+	}
+	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+	w0 := ansi.StringWidth(lines[0])
+	for i, ln := range lines {
+		if ln == "" {
+			continue
+		}
+		if got := ansi.StringWidth(ln); got != w0 {
+			t.Fatalf("第 %d 行宽 %d，其余 %d:\n%s", i+1, got, w0, out)
+		}
+	}
+	if !strings.Contains(out, "│ b  │ ✓    │") {
+		t.Fatalf("空行之后的行应该还在同一张表里:\n%s", out)
+	}
+}
+
+// TestMDTableAllContentsSameWidth 是表格排版的矩阵回归：8 类内容 × 8 种终端宽度。
+//
+// 每张排好版的表格都必须满足三件事（任何一条不满足，屏幕上就是歪的）：
+//  1. 每一行的显示宽度完全相同（边框才对得上）；
+//  2. 宽度严格小于终端宽度 —— 写满最后一列会让「立即换行」的终端（传统 conhost）
+//     多换一行，整张表被拉稀；VS Code 的 xterm.js 是延迟换行，所以同一份输出
+//     在 VS Code 里看着是好的，换个终端就歪；
+//  3. 首字符是左/中边框，末字符是右/中边框（没有被截断）。
+func TestMDTableAllContentsSameWidth(t *testing.T) {
+	cases := map[string]string{
+		"emoji+中文": "| 状态 | 说明 |\n|---|---|\n| ✓ 完成 | 跑通了编译 |\n| 🚀 上线 | 发布到生产 |\n| ⚠ 注意 | 需要回滚 |\n| ★ 收藏 | 备选方案 |\n",
+		"粗体代码":   "| 工具 | 说明 |\n|---|---|\n| `grep` | **正则**搜内容 |\n| `glob` | ~~旧的~~ 新的 |\n",
+		"长URL":    "| 项 | 链接 |\n|---|---|\n| a | https://example.com/a/very/long/path/that/never/breaks/anywhere |\n",
+		"对齐":      "| 左 | 中 | 右 |\n|:--|:--:|--:|\n| a | b | c |\n| 中文 | 长一点的内容 | 42 |\n",
+		"空单元格":    "| a | b | c |\n|---|---|---|\n|  | 1 |  |\n",
+		"单列":      "| 只有一列 |\n|---|\n| 内容 |\n",
+		"表头比数据窄":  "| a | b |\n|---|---|\n| 很长的数据内容在这里 | 2 |\n",
+		"表格内空行":   "| a | b |\n|---|---|\n| 1 | 2 |\n\n| 3 | 4 |\n",
+	}
+	for name, src := range cases {
+		for _, cols := range []int{130, 120, 100, 80, 72, 60, 45, 30} {
+			out := stripANSI(renderMDColorCols(t, cols, src))
+			if !strings.Contains(out, "┌") {
+				continue // 窄到放不下时按设计退回原样输出
+			}
+			lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+			w0 := ansi.StringWidth(lines[0])
+			for i, ln := range lines {
+				if got := ansi.StringWidth(ln); got != w0 {
+					t.Fatalf("%s cols=%d 第 %d 行宽 %d，其余 %d:\n%s", name, cols, i+1, got, w0, out)
+				}
+				r := []rune(ln)
+				if len(r) == 0 || !strings.ContainsAny(string(r[0]), "┌│├└") ||
+					!strings.ContainsAny(string(r[len(r)-1]), "┐│┤┘") {
+					t.Fatalf("%s cols=%d 第 %d 行边框缺失:\n%s", name, cols, i+1, out)
+				}
+			}
+			if w0 >= cols {
+				t.Fatalf("%s cols=%d 表格宽 %d（写满终端，conhost 会多换一行）:\n%s", name, cols, w0, out)
+			}
+		}
+	}
+}
+
+// TestMDTablePipeOptional 是截图那个 bug 的回归：GFM 允许省略首尾管道符，
+// 两种写法混着用也合法 —— 表头写成 `| a | b |`、数据行写成 `80 | 6 行 |`。
+//
+// 只认「以 | 开头」的话，数据行会被当普通段落：表格只剩表头 + 一个空表体，
+// 用户看到的就是「前面的在表格里，后面的每一项就不在」。
+func TestMDTablePipeOptional(t *testing.T) {
+	src := "| 每行宽度 | VS Code（延迟换行） | 传统 conhost（立即换行） |\n" +
+		"|---|---|---|\n" +
+		"**80**（修复前：viewport 填满） | 6 行 ✓ | **12 行**（每行后面多一个空行）❌ |\n" +
+		"**79**（修复后） | 6 行 ✓ | 6 行 ✓ |\n"
+	out := stripANSI(renderMDColorCols(t, 100, src))
+	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+	// 上边框 + 表头 + 分隔 + 2 行数据 + 下边框
+	if len(lines) != 6 {
+		t.Fatalf("表格应有 6 行，实际 %d（数据行掉出表格了）:\n%s", len(lines), out)
+	}
+	w0 := ansi.StringWidth(lines[0])
+	for i, ln := range lines {
+		if got := ansi.StringWidth(ln); got != w0 {
+			t.Fatalf("第 %d 行宽 %d，其余 %d:\n%s", i+1, got, w0, out)
+		}
+	}
+	if !strings.Contains(out, "6 行 ✓") {
+		t.Fatalf("数据行内容丢失:\n%s", out)
+	}
+}
+
+// TestMDTableNoEdges 是「完全没有首尾管道符」的表格，同样要排版。
+func TestMDTableNoEdges(t *testing.T) {
+	out := stripANSI(renderMDColorCols(t, 80, "a | b\n--- | ---\n1 | 2\n"))
+	if !strings.Contains(out, "┌") || !strings.Contains(out, "│ 1 │ 2 │") {
+		t.Fatalf("应排成表格:\n%s", out)
+	}
+}
+
+// TestMDPipeInParagraphIsNotTable：没有分隔行就不是表格 —— `a | b` 这种段落
+// 不能被框成单行表格（GFM 的硬性要求：表格必须有分隔行）。
+func TestMDPipeInParagraphIsNotTable(t *testing.T) {
+	out := stripANSI(renderMDColorCols(t, 80, "选项是 a | b 两者之一\n这句没有管道\n"))
+	if strings.Contains(out, "┌") {
+		t.Fatalf("普通段落被框成表格:\n%s", out)
+	}
+	if !strings.Contains(out, "选项是 a | b 两者之一") {
+		t.Fatalf("段落内容被改写:\n%s", out)
+	}
+}

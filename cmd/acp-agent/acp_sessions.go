@@ -18,6 +18,7 @@ import (
 
 	"github.com/leijux/acp-agent/internal/acp"
 	"github.com/leijux/acp-agent/internal/agent"
+	"github.com/leijux/acp-agent/internal/history"
 	"github.com/leijux/acp-agent/internal/skills"
 	"github.com/leijux/acp-agent/internal/tools"
 )
@@ -61,6 +62,21 @@ func (a *app) newACPSession(cwd string) (acp.SessionConfig, error) {
 	}
 
 	a.inheritMCPTools(reg)
+
+	// 历史会话检索：ACP 会话的工具集是**独立构造**的（不走 newApp 里那份
+	// Config.Tools），漏了这里就会表现成「编排器连上来的会话没有这个工具」。
+	//
+	// Exclude 传空：ACP 会话 id 由 internal/acp 在 SessionFor 之后分配，这里拿不到。
+	// 代价极低——最坏是自己搜到自己的上一轮（照样有信息量）。
+	if !isDisabledTool(a.cfg, "history_search") {
+		ht := history.NewTool(history.Options{
+			IndexPath:    searchIndexPath(),
+			SessionsRoot: sessionsRoot(),
+			DefaultRoot:  root,
+		})
+		reg.MustRegister(ht)
+		reg.AddCleanup(func() { _ = ht.Close() })
+	}
 
 	return acp.SessionConfig{
 		Registry: reg,

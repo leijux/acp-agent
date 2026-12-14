@@ -909,7 +909,14 @@ func (m *Model) layout() {
 		vpH = 1
 	}
 	m.vpH = vpH
-	m.vp.SetWidth(m.width)
+	// 视口宽度必须比终端少 1 列：bubbles 的 viewport.View() 用
+	// lipgloss.NewStyle().Width(w) 把**每行右补空格到 w**（源码里的
+	// "// pad to width"），于是每行都恰好写满终端宽度 —— 绝大多数终端在写完
+	// 最后一列后会立即换行（DECAWM），一行就变成两行，表格边框与长行全部错位。
+	//
+	// 这也解释了为什么只给 mdRenderer 留一列没用：留下的那一列会被 viewport
+	// 又填回去。宽度只能在这一层收窄。
+	m.vp.SetWidth(m.contentWidth())
 	if m.vp.Width() <= 0 {
 		m.vp.SetWidth(80)
 	}

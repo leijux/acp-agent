@@ -25,6 +25,9 @@ import (
 type Options struct {
 	IndexPath    string // <DataDir>/session-index.db
 	SessionsRoot string // <DataDir>/sessions
+	// PiDir 是 pi.dev 的 session 目录（<piAgentDir>/sessions）：pi 兼容模式
+	// 跑出来的对话只存在那里，不并进来就一条都搜不到。空 = 不索引 pi。
+	PiDir string
 	DefaultRoot  string // 不传 scope=all 时用的项目过滤（通常是当前工作目录）
 	// Exclude 返回当前会话 id：搜到自己的话没意义。可以是动态的（/new 会换 id）。
 	Exclude func() string
@@ -204,6 +207,7 @@ func (t *Tool) index() (*sessionindex.Index, bool, error) {
 		t.busy = true
 		t.mu.Unlock()
 		_, _ = idx.Sync(t.opts.SessionsRoot)
+		_, _ = idx.SyncPi(t.opts.PiDir)
 		t.mu.Lock()
 		t.busy = false
 		t.lastSync = time.Now()
@@ -222,11 +226,12 @@ func (t *Tool) backgroundSync() {
 		return
 	}
 	t.busy = true
-	idx, root := t.idx, t.opts.SessionsRoot
+	idx, root, piDir := t.idx, t.opts.SessionsRoot, t.opts.PiDir
 	t.mu.Unlock()
 
 	go func() {
 		_, _ = idx.Sync(root)
+		_, _ = idx.SyncPi(piDir)
 		t.mu.Lock()
 		t.busy = false
 		t.lastSync = time.Now()

@@ -247,8 +247,15 @@ func (x *Index) Sync(sessionsRoot string) (st Stats, err error) {
 		}
 	}
 	// 主库整个分区都没了的（目录被删）：索引里按 lib 清干净。
+	//
+	// 必须跳过 pi| 前缀：那些 lib 属于 pi 的 jsonl 目录，不在 sessionsRoot 下，
+	// 不跳的话每次 Sync 都会把 pi 的索引当成「分区已删」清掉、然后 SyncPi 再
+	// 全量重建一遍 —— 实测一次 --search 因此跑了 6 分半。
 	gones, _ := x.libs()
 	for _, lib := range gones {
+		if strings.HasPrefix(lib, PiLibPrefix) {
+			continue
+		}
 		if _, ok := libOK[lib]; ok {
 			continue
 		}

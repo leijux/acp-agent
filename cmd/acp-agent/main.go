@@ -828,6 +828,7 @@ func historyTools(cfg Config, exclude func() string) []tools.Tool {
 	return []tools.Tool{history.NewTool(history.Options{
 		IndexPath:    searchIndexPath(),
 		SessionsRoot: sessionsRoot(),
+		PiDir:        piSessionsDir(),
 		DefaultRoot:  cfg.Root,
 		Exclude:      exclude,
 	})}
