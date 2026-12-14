@@ -35,6 +35,9 @@ func newGatedRunner() *gatedRunner {
 }
 
 func (g *gatedRunner) gate(key string) chan struct{} {
+	// 多个子代理 goroutine 会同时进来：map 必须加锁（否则 concurrent map writes）。
+	g.mu.Lock()
+	defer g.mu.Unlock()
 	if ch, ok := g.release[key]; ok {
 		return ch
 	}
@@ -44,6 +47,8 @@ func (g *gatedRunner) gate(key string) chan struct{} {
 }
 
 func (g *gatedRunner) counter(key string) *int32 {
+	g.mu.Lock()
+	defer g.mu.Unlock()
 	if c, ok := g.calls[key]; ok {
 		return c
 	}
