@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func gitRepo(t *testing.T) string {
@@ -95,14 +96,27 @@ func TestSubagentWorktreeIsolation(t *testing.T) {
 	}
 
 	// 两个工作区互不影响：各写各的，主仓库的 a.txt 也没变。
+	//
+	// 注意不能读完就算：runner 写入文件后阻塞在 <-release，而 waitWorktree 只等
+	// 「worktree 路径非空」（那是启动前就填好的），两者之间没有先后保证 ——
+	// 直接读会偶发读到空文件（实测在 CI 上大约一半概率）。
+	readWant := func(dir, want string) {
+		path := filepath.Join(dir, "a.txt")
+		deadline := time.Now().Add(3 * time.Second)
+		var last string
+		for time.Now().Before(deadline) {
+			if body, err := os.ReadFile(path); err == nil {
+				last = string(body)
+				if strings.TrimSpace(last) == want {
+					return
+				}
+			}
+			sleepMS(10)
+		}
+		t.Fatalf("%s 的 a.txt = %q，期望 %q（等 3s 仍未写入）", dir, last, want)
+	}
 	for _, c := range []struct{ dir, want string }{{ja.Worktree, "a"}, {jb.Worktree, "b"}} {
-		body, err := os.ReadFile(filepath.Join(c.dir, "a.txt"))
-		if err != nil {
-			t.Fatalf("%s 读不到 a.txt: %v", c.dir, err)
-		}
-		if strings.TrimSpace(string(body)) != c.want {
-			t.Fatalf("%s 的 a.txt = %q，期望 %q", c.dir, body, c.want)
-		}
+		readWant(c.dir, c.want)
 	}
 	if body, _ := os.ReadFile(filepath.Join(repo, "a.txt")); strings.TrimSpace(string(body)) != "a" {
 		t.Fatalf("主工作区被污染: %q", body)
