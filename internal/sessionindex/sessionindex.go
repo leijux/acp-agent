@@ -744,3 +744,12 @@ func libFingerprint(dbPath string) string {
 	}
 	return b.String()
 }
+
+// IsEmpty 报告索引里是否还没有任何会话（宿主据此决定要不要在后台建索引）。
+func (x *Index) IsEmpty() (bool, error) {
+	var n int
+	if err := x.db.QueryRow(`SELECT COUNT(*) FROM sessions`).Scan(&n); err != nil {
+		return false, err
+	}
+	return n == 0, nil
+}

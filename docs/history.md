@@ -399,3 +399,47 @@ LIKE 查询（2 字兜底）         51 ms
 4. **`--since` 用的是会话的 `updated_at`**，不是消息时间：一个老会话今天被续聊过，就会被
    算进 `--since 7d`。
 5. **Pi 原生 jsonl（285 MB）未纳入**，见 P4。
+
+---
+
+## 12. 提供给模型的工具（`history_search`）
+
+`acp-agent --search` 是给人用的；给模型的是同一份索引上的工具，实现在
+`internal/history/tool.go`（单独成包：放 `internal/tools` 会形成
+`tools → sessionindex → agent → tools` 的 import 环）。
+
+### 12.1 语义与 CLI 的四处差异
+
+| 维度 | CLI `--search` | 工具 `history_search` |
+|---|---|---|
+默认范围 | 所有项目 | **当前项目**（`scope=all` 才跨项目） |
+当前会话 | 会命中 | **排除**（搜到自己的话既浪费 token 又容易自我循环） |
+输出量 | 会话 + 3 条片段，无上限 | 会话 ≤5、片段 ≤2，总量压到 6 KB |
+首次使用 | `--reindex` 同步建（36 s） | **后台建**，先回一句「索引还没建好」，下一次就能用 |
+
+`Exclude` 是 `func() string` 而不是值：`/new` 之后会话 id 会变。`-p` / ACP 一次性
+会话的 id 为空（没落盘），此时不排除任何东西 —— 你搜到的「上一轮已落盘的自己」
+仍然有用。
+
+### 12.2 接线
+
+```
+cmd/acp-agent/main.go  →  pkgagent.Config.Tools = []tools.Tool{ history.NewTool(...) }
+                         （--disable-tools history_search / --no-builtin-tools 时为空）
+pkg/agent/chat.go      →  base.Register + 对实现 Close() 的工具自动 AddCleanup
+```
+
+为什么由 cmd 构造：它需要 `DataDir()`（索引路径）与「当前会话 id」，这两样只有
+cmd 知道；SDK 用户想用同一个工具，自己 `history.NewTool` 塞进 `Config.Tools` 即可。
+`pkg/agent` 顺带加了一条通用规则：`Config.Tools` 里实现 `Close() error` 的工具会被
+registry 的 cleanup 回收（索引库句柄、连接池都在这一类）。
+
+### 12.3 测试
+
+`internal/history/tool_test.go`（7 例）：跨会话命中、默认只用当前项目、`scope=all`
+跨项目、排除当前会话、只剩被排除的会话时给「没有匹配」、`include_tools` 开关与
+空结果提示、参数校验（缺 query / 空 query / 坏 since）、空索引时后台建（不阻塞）并
+在第二轮可搜、`since` 解析。
+
+真机验证（`-p` + `--permissions readonly`）：模型自主调用
+`→ history_search query="worktree 隔离"` → `✓ 1.31s`，返回会话标题与命中数。

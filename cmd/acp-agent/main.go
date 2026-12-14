@@ -28,6 +28,7 @@ import (
 
 	"github.com/leijux/acp-agent/internal/acp"
 	"github.com/leijux/acp-agent/internal/agent"
+	"github.com/leijux/acp-agent/internal/history"
 	"github.com/leijux/acp-agent/internal/mcp"
 	"github.com/leijux/acp-agent/internal/memory"
 	"github.com/leijux/acp-agent/internal/provider"
@@ -704,6 +705,15 @@ func newApp(ctx context.Context, cfg Config, prov agent.Provider, model agent.Mo
 			NoBuiltin:  cfg.NoBuiltinSkills,
 		},
 		NoContextFile: cfg.NoContextFiles,
+		// 历史会话检索：history_search 需要 DataDir 与「当前会话 id」，这两样
+		// 只有 cmd 知道，所以在这里构造后作为普通工具交给 pkg 注册（pkg 会顺手
+		// 对实现 Close 的工具挂 cleanup）。
+		Tools: historyTools(cfg, func() string {
+			if ap != nil {
+				return ap.sessID
+			}
+			return ""
+		}),
 		ToolOptions: &tools.Options{
 			Memory:       memStore,
 			Subagent:     runner,
@@ -806,6 +816,35 @@ func newApp(ctx context.Context, cfg Config, prov agent.Provider, model agent.Mo
 
 // eventStreamErr 报告事件流有没有写完（只有 --mode json 会用到）。
 func (a *app) eventStreamErr() error { return a.jsonSink.Err() }
+
+// historyTools 返回历史会话检索工具（nil 表示不注册）。
+//
+// exclude 是「当前会话 id」的取值函数：搜到自己的话既浪费 token 又容易自我循环。
+// 用函数而不是值，是因为 /new 之后 sessID 会变。
+func historyTools(cfg Config, exclude func() string) []tools.Tool {
+	if isDisabledTool(cfg, "history_search") {
+		return nil
+	}
+	return []tools.Tool{history.NewTool(history.Options{
+		IndexPath:    searchIndexPath(),
+		SessionsRoot: sessionsRoot(),
+		DefaultRoot:  cfg.Root,
+		Exclude:      exclude,
+	})}
+}
+
+// isDisabledTool 判断某个工具是否被 --disable-tools / --no-builtin-tools 关掉。
+//
+// tools.DefaultRegistry 内部只关它自己注册的工具；history_search 这类由 cmd
+// 后注册的工具需要同一套判断，否则 --disable-tools 对它失效。
+func isDisabledTool(cfg Config, name string) bool {
+	for _, d := range cfg.DisableTools {
+		if d == "*" || d == name {
+			return true
+		}
+	}
+	return false
+}
 
 // loadOrNewSession 决定本次启动用哪个会话：
 //   - 显式指定的会话（--session：id 或旧版 JSONL 路径）优先；

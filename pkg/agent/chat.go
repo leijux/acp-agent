@@ -75,6 +75,11 @@ func New(cfg Config) (*Chat, error) {
 			base.Close()
 			return nil, err
 		}
+		// 带资源的工具（例如 history_search 持有索引库句柄）随 registry 一起回收：
+		// 不关的话 Windows 上文件会被占住，进程退出也留不住句柄。
+		if closer, ok := t.(interface{ Close() error }); ok {
+			base.AddCleanup(func() { _ = closer.Close() })
+		}
 	}
 
 	// ── 权限层 ──

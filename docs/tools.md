@@ -33,6 +33,7 @@ results := ex.Execute(ctx, []tools.Call{
 | `bash_kill` | ❌ | 杀整个进程组 / 进程树 |
 | `js` | ✅ | 内置 moejs（纯 Go JS 引擎）执行 JavaScript：纯计算、JSON 变换、字符串/正则处理，`fs` 默认只读（`permissions=auto` 下可 `fs.writeFile`），同步 `fetch`（出网受超时/次数/字节预算约束） |
 | `skill` | ✅ | 加载 `.agents/skills` 里的技能：无参列清单、`name` 读 SKILL.md 正文、`name`+`file` 读随附脚本/文档。**未发现技能时不注册**（见下方「Skills」） |
+| `history_search` | ✅ | 检索**历史会话**（跨会话全文，索引在 `<DataDir>/session-index.db`，与 `acp-agent --search` 同一份）：默认只搜当前项目、排除当前会话；工具输出默认不参与匹配，`include_tools=true` 打开。见 docs/history.md |
 | `memory` | ❌ | 跨会话持久记忆（`internal/memory`，引擎来自 mnemon）：`remember` / `recall` / `search` / `link` / `show` / `forget` / `status`。**记忆库打不开时不注册**（见下方「记忆」） |
 | `todo` | ❌ | 内存态任务清单（replace/add/update/list） |
 | `web_search` | ✅ | 多 query 并发检索；后端在 `internal/web`（duckduckgo 免 key / searxng / tavily / brave / exa） |
