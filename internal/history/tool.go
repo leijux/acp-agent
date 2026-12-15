@@ -84,7 +84,6 @@ func (*Tool) Parameters() map[string]any {
 		"root":         tools.Prop("string", "显式指定项目路径（覆盖 scope）"),
 		"since":        tools.Prop("string", "只看这段时间之后更新过的会话：7d / 24h / 2w / 2026-12-01"),
 		"role":         tools.PropEnum("string", "只看某类消息：user / assistant / tool", "user", "assistant", "tool"),
-		"include_tools": tools.Prop("boolean", "让工具输出（命令结果、报错原文）也参与匹配，默认 false"),
 		"limit":        tools.PropInt("最多返回几个会话（默认 5）", 0),
 		"hits":         tools.PropInt("每个会话最多几条命中片段（默认 2）", 0),
 	}, "query")
@@ -136,7 +135,6 @@ func (t *Tool) Execute(ctx context.Context, a tools.Args) (tools.Result, error) 
 		Root:           root,
 		Since:          since,
 		Role:           a.Str("role", ""),
-		IncludeTools:   a.Bool("include_tools", false),
 		Limit:          limit + 1, // 多取一个：可能要靠排除当前会话
 		HitsPerSession: hits,
 	})
@@ -163,9 +161,6 @@ func (t *Tool) Execute(ctx context.Context, a tools.Args) (tools.Result, error) 
 		hint := "（没有匹配的历史会话）"
 		if res.Mode == "like" {
 			hint += "\n提示：2 个字只能全表扫描，换成 3 个字以上的关键词更准。"
-		}
-		if !a.Bool("include_tools", false) {
-			hint += "\n提示：工具输出默认不参与匹配，报错原文用 include_tools=true 再搜一次。"
 		}
 		return tools.Result{Content: []tools.Block{{Kind: tools.KindText, Text: hint}}}, nil
 	}

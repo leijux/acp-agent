@@ -33,7 +33,7 @@ import (
 )
 
 // schemaVersion 变化时整库重建（索引是派生物，重建的代价只是重扫一遍主库）。
-const schemaVersion = "2"
+const schemaVersion = "3"
 
 // 单条消息入索引的文本上限。assistant 常整段贴文件，不截断会让索引膨胀几倍。
 const (
@@ -179,6 +179,11 @@ func (x *Index) Rebuild(sessionsRoot string) (Stats, error) {
 		st, err = x.Sync(sessionsRoot)
 		return err
 	})
+	// dropAll 删掉的页 SQLite 不会自己还回来（删了 300MB 文件还是 372MB，
+	// 实测 VACUUM 后 29MB、只要 1.8s）。只在全量重建后做：日常增量不动。
+	if berr == nil {
+		_, _ = x.db.Exec(`VACUUM`)
+	}
 	return st, berr
 }
 
@@ -386,6 +391,11 @@ func (x *Index) putSession(lib, id, root, title string, msgs int, bytes int64, u
 		}
 		if role == string(agent.RoleCompactionSummary) || role == string(agent.RoleBranchSummary) {
 			kind = "tool" // 摘要是派生物，别让它们抢命中
+		}
+		// 工具输出**不入索引**：它占体积的大头（实测 pi 的 269MB 里绝大多数是工具
+		// 输出），而真正要翻的是人说的话。一并省掉了「搜到一堆命令回显」的噪声。
+		if kind == "tool" {
+			continue
 		}
 		text = clipBytes(text, limitFor(kind))
 		if _, err := ins.Exec(id, i, role, kind, m.Timestamp(), text); err != nil {

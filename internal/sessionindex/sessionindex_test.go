@@ -258,19 +258,20 @@ func TestToolOutputHiddenByDefault(t *testing.T) {
 	if _, err := x.Sync(sessionsRoot); err != nil {
 		t.Fatalf("sync: %v", err)
 	}
-	// 只在工具输出里的词
+	// 只在工具输出里的词：工具输出**彻底不入索引**（不占体积、不出噪声），
+	// 所以 include_tools 与 role=tool 一律搜不到。
 	if res, _ := x.Search(Query{Text: "摘要不匹配"}); len(res.Sessions) != 0 {
-		t.Fatalf("工具输出默认不该命中: %+v", res)
+		t.Fatalf("工具输出不该命中: %+v", res)
 	}
-	if res, _ := x.Search(Query{Text: "摘要不匹配", IncludeTools: true}); len(res.Sessions) != 1 {
-		t.Fatalf("--include-tools 应命中: %+v", res)
+	if res, _ := x.Search(Query{Text: "摘要不匹配", IncludeTools: true}); len(res.Sessions) != 0 {
+		t.Fatalf("工具输出已不入索引，include_tools 不该再命中: %+v", res)
 	}
-	if res, _ := x.Search(Query{Text: "摘要不匹配", Role: "tool"}); len(res.Sessions) != 1 {
-		t.Fatalf("--role tool 应命中: %+v", res)
+	if res, _ := x.Search(Query{Text: "摘要不匹配", Role: "tool"}); len(res.Sessions) != 0 {
+		t.Fatalf("role=tool 也不该命中: %+v", res)
 	}
-	// role 过滤：assistant 不该命中工具输出
-	if res, _ := x.Search(Query{Text: "摘要不匹配", Role: "assistant", IncludeTools: true}); len(res.Sessions) != 0 {
-		t.Fatalf("assistant 过滤不该命中工具输出: %+v", res)
+	// 人说的话仍然可搜
+	if res, _ := x.Search(Query{Text: "跑一下测试"}); len(res.Sessions) != 1 {
+		t.Fatalf("正文应可搜: %+v", res)
 	}
 }
 

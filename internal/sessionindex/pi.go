@@ -28,7 +28,7 @@ const PiLibPrefix = "pi|"
 
 // piIndexVersion 进指纹：解析器升级（比如补上 toolCall/参数）后要让旧索引
 // 自动失效重建，否则「文件没变」的指纹会让修正永远不生效。
-const piIndexVersion = "4"
+const piIndexVersion = "5"
 
 type piEntry struct {
 	Type      string `json:"type"`
@@ -278,29 +278,18 @@ func parsePiFile(path string) (root, title string, rows []piMsg, updated, bytes 
 			if e.Message == nil || e.Message.Role == "system" {
 				continue
 			}
-			kind := "text"
+			// 工具输出（pi 里是 role=toolResult；assistant 里的 toolCall 也算）
+			// 整条不入索引：占体积的大头，且搜出来的全是命令回显。
 			if e.Message.Role == "toolResult" {
-				kind = "tool" // 工具输出：include_tools 开关靠它
+				continue
 			}
+			// 只收 text 块：toolCall / toolResult 一律丢弃（但同一条 assistant 消息
+			// 里的正文要留下 —— 模型常常「先说要干什么再调工具」）。
+			kind := "text"
 			var b strings.Builder
 			for _, c := range e.Message.Content {
-				switch c.Type {
-				case "text":
+				if c.Type == "text" {
 					b.WriteString(c.Text)
-					b.WriteString("\n")
-				case "toolCall", "tool_use":
-					// pi 的写法是 toolCall（不是 Anthropic 的 tool_use）；参数也入库：
-					// 模型搜「上次那条 grep 命令怎么写的」靠的就是这里。
-					kind = "tool"
-					fmt.Fprintf(&b, "🔧 %s %s\n", c.Name, clipBytes(string(c.Args), 2000))
-				case "tool_result":
-					kind = "tool"
-					var s string
-					if json.Unmarshal(c.Data, &s) == nil {
-						b.WriteString(s)
-					} else {
-						b.WriteString(string(c.Data))
-					}
 					b.WriteString("\n")
 				}
 			}

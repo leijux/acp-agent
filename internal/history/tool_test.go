@@ -162,7 +162,8 @@ func TestToolOnlyCurrentSessionExcluded(t *testing.T) {
 	}
 }
 
-func TestToolIncludeTools(t *testing.T) {
+// TestToolSkipsToolOutput：工具输出不入索引 —— 旧参数 include_tools 也不再能搜到它。
+func TestToolSkipsToolOutput(t *testing.T) {
 	sessions := t.TempDir()
 	seedSession(t, sessions, `E:\proj\one`, "session-t", [][2]string{
 		{"跑一下测试", "好"},
@@ -171,14 +172,17 @@ func TestToolIncludeTools(t *testing.T) {
 	tool := newTool(t, sessions)
 	res, _ := tool.Execute(context.Background(), tools.Args{"query": "摘要不匹配"})
 	if !strings.Contains(res.Text(), "没有匹配") {
-		t.Fatalf("工具输出默认不该命中:\n%s", res.Text())
+		t.Fatalf("工具输出不该命中:\n%s", res.Text())
 	}
-	if !strings.Contains(res.Text(), "include_tools=true") {
-		t.Fatalf("空结果要提示怎么搜工具输出:\n%s", res.Text())
-	}
+	// 旧参数传了也没用（工具输出压根未入库）
 	res, _ = tool.Execute(context.Background(), tools.Args{"query": "摘要不匹配", "include_tools": true})
-	if !strings.Contains(res.Text(), "工具结果") {
-		t.Fatalf("include_tools=true 应命中工具输出:\n%s", res.Text())
+	if !strings.Contains(res.Text(), "没有匹配") {
+		t.Fatalf("工具输出已不入索引，include_tools 不该再命中:\n%s", res.Text())
+	}
+	// 正文仍可搜
+	res, _ = tool.Execute(context.Background(), tools.Args{"query": "跑一下测试"})
+	if !strings.Contains(res.Text(), "session-t") {
+		t.Fatalf("正文应可搜:\n%s", res.Text())
 	}
 }
 
