@@ -84,6 +84,13 @@ func (x *Index) Close() error {
 func (x *Index) migrate() error {
 	stmts := []string{
 		`PRAGMA journal_mode=WAL`,
+		// 索引库是可重建的派生物：WAL 下 synchronous=NORMAL 不会弄坏库（最多少最后
+		// 一个事务），但省掉了每次提交的 fsync。默认 FULL 在 6 万条 msg 的批量
+		// 导入里是纯粹的浪费。
+		`PRAGMA synchronous=NORMAL`,
+		`PRAGMA busy_timeout=5000`,
+		`PRAGMA temp_store=MEMORY`,
+		`PRAGMA cache_size=-65536`, // 64MB 页缓存：建索引时最热的是 msgs 表
 		`CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT)`,
 		`CREATE TABLE IF NOT EXISTS sessions(
 			id         TEXT PRIMARY KEY,
@@ -165,7 +172,14 @@ func (x *Index) Rebuild(sessionsRoot string) (Stats, error) {
 	if err := x.dropAll(); err != nil {
 		return Stats{}, err
 	}
-	return x.Sync(sessionsRoot)
+	// 全量重建是最大的一次批量写入，走 bulkFTS（关触发器 → 一次 rebuild）。
+	var st Stats
+	var err error
+	berr := x.bulkFTS(func() error {
+		st, err = x.Sync(sessionsRoot)
+		return err
+	})
+	return st, berr
 }
 
 // Stats 是一次同步的统计。
@@ -759,4 +773,45 @@ func (x *Index) IsEmpty() (bool, error) {
 		return false, err
 	}
 	return n == 0, nil
+}
+
+// bulkFTS 在**批量导入**期间关掉 FTS 触发器，导完一次性 rebuild。
+//
+// 为什么需要它：msgs 上的三个触发器会为每条 INSERT 逐条维护 trigram 索引。
+// 实测把 pi 的 61817 条消息（269MB）灌进索引要 38 分 33 秒 —— 而单看解析只要
+// 3.5 秒，其余全花在 6 万次「插入 + 逐条 FTS 更新」上。批量导完再 rebuild 一次
+// 把索引建起来，省掉逐条维护的写放大。
+//
+// 注意 rebuild 是对整张 FTS 表（含主库那些会话）做，所以只在本次要重写大量
+// 会话时才用；日常增量还是走触发器（一条一条维护，便宜）。
+func (x *Index) bulkFTS(fn func() error) error {
+	type trig struct{ name, sql string }
+	var saved []trig
+	rows, err := x.db.Query(`SELECT name, sql FROM sqlite_master WHERE type='trigger' AND tbl_name='msgs' AND sql IS NOT NULL`)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var t trig
+		if err := rows.Scan(&t.name, &t.sql); err == nil {
+			saved = append(saved, t)
+		}
+	}
+	rows.Close()
+	for _, t := range saved {
+		if _, err := x.db.Exec(`DROP TRIGGER IF EXISTS ` + t.name); err != nil {
+			return fmt.Errorf("sessionindex: 关触发器 %s: %w", t.name, err)
+		}
+	}
+	// 触发器关掉后 DELETE 不再连带删 FTS，但那无所谓：rebuild 会按 msgs 重建。
+	ferr := fn()
+	if _, err := x.db.Exec(`INSERT INTO msgs_fts(msgs_fts) VALUES('rebuild')`); err != nil {
+		return fmt.Errorf("sessionindex: 重建 FTS: %w", err)
+	}
+	for _, t := range saved {
+		if _, err := x.db.Exec(t.sql); err != nil {
+			return fmt.Errorf("sessionindex: 恢复触发器 %s: %w", t.name, err)
+		}
+	}
+	return ferr
 }

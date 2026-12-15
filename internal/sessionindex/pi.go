@@ -28,7 +28,7 @@ const PiLibPrefix = "pi|"
 
 // piIndexVersion 进指纹：解析器升级（比如补上 toolCall/参数）后要让旧索引
 // 自动失效重建，否则「文件没变」的指纹会让修正永远不生效。
-const piIndexVersion = "3"
+const piIndexVersion = "4"
 
 type piEntry struct {
 	Type      string `json:"type"`
@@ -70,6 +70,50 @@ func (x *Index) SyncPi(dir string) (Stats, error) {
 		return st, fmt.Errorf("sessionindex: 读 pi 会话目录: %w", err)
 	}
 	defer func() { st.Elapsed = time.Since(start) }()
+
+	// 估算本次要重写多少字节：超阈值的走批量路径（bulkFTS）。
+	// 实测 pi 全量 269MB / 61817 条消息，逐条维护 FTS 触发器要 38 分 33 秒，
+	// 而解析只要 3.5 秒 —— 时间全花在 6 万次「插入 + 逐条 FTS 更新」上。
+	var pending int64
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		lib := PiLibPrefix + e.Name()
+		sub := filepath.Join(dir, e.Name())
+		fp := piDirFingerprint(sub)
+		var oldFP string
+		_ = x.db.QueryRow(`SELECT fp FROM libs WHERE lib = ?`, lib).Scan(&oldFP)
+		if oldFP == fp {
+			continue
+		}
+		if ents, err := os.ReadDir(sub); err == nil {
+			for _, f := range ents {
+				if info, err := f.Info(); err == nil && strings.HasSuffix(f.Name(), ".jsonl") {
+					pending += info.Size()
+				}
+			}
+		}
+	}
+	work := func() (Stats, error) { return x.syncPiWork(dir, entries) }
+	if pending > 20<<20 {
+		var inner Stats
+		var ierr error
+		berr := x.bulkFTS(func() error {
+			inner, ierr = work()
+			return ierr
+		})
+		inner.Elapsed = time.Since(start)
+		return inner, berr
+	}
+	st2, err2 := work()
+	st2.Elapsed = time.Since(start)
+	return st2, err2
+}
+
+// syncPiWork 是 SyncPi 的主体（已假定有可能在 bulkFTS 内运行）。
+func (x *Index) syncPiWork(dir string, entries []os.DirEntry) (Stats, error) {
+	var st Stats
 
 	scanned := make(map[string]bool, len(entries))
 	for _, e := range entries {
@@ -122,7 +166,6 @@ func (x *Index) SyncPi(dir string) (Stats, error) {
 	_ = x.db.QueryRow(`SELECT COUNT(*) FROM sessions`).Scan(&st.Sessions)
 	return st, nil
 }
-
 // scanPiLib 扫一个 slug 目录下的 jsonl，返回该目录里仍然存在的会话 id 集合。
 func (x *Index) scanPiLib(lib, slug, dir string, st *Stats) (map[string]bool, error) {
 	ents, err := os.ReadDir(dir)
