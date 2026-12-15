@@ -26,6 +26,10 @@ import (
 // 前缀同时用于清理：libs 表里以它开头的、目录已消失的，整块删掉。
 const PiLibPrefix = "pi|"
 
+// piIndexVersion 进指纹：解析器升级（比如补上 toolCall/参数）后要让旧索引
+// 自动失效重建，否则「文件没变」的指纹会让修正永远不生效。
+const piIndexVersion = "3"
+
 type piEntry struct {
 	Type      string `json:"type"`
 	Timestamp string `json:"timestamp"`
@@ -36,6 +40,7 @@ type piEntry struct {
 			Type string          `json:"type"`
 			Text string          `json:"text"`
 			Name string          `json:"name"`
+			Args json.RawMessage `json:"arguments"`
 			Data json.RawMessage `json:"data"`
 		} `json:"content"`
 	} `json:"message"`
@@ -141,9 +146,8 @@ func (x *Index) scanPiLib(lib, slug, dir string, st *Stats) (map[string]bool, er
 		if root == "" {
 			root = piRootFromSlug(slug)
 		}
-		if len(rows) == 0 {
-			continue // 只有 model_change 之类的空会话
-		}
+		// 空会话（只有 model_change 之类）也要写：写 0 条消息的会话行会把旧索引
+		// 覆盖掉；直接 continue 的话，内容被清空的会话会永远留着旧文本。
 		if err := x.putPiSession(lib, id, root, title, rows, bytes, updated); err != nil {
 			st.Errs = append(st.Errs, fmt.Sprintf("%s/%s: %v", lib, name, err))
 			continue
@@ -181,7 +185,7 @@ func piDirFingerprint(dir string) string {
 			sum = sum*131 + int(p[i])
 		}
 	}
-	return fmt.Sprintf("n%d-s%d", len(parts), sum)
+	return fmt.Sprintf("v%s-n%d-s%d", piIndexVersion, len(parts), sum)
 }
 
 // piRootFromSlug 从目录名反推工作目录：--C--Users-Maxwell-- → c:\users\maxwell。
@@ -193,7 +197,12 @@ func piRootFromSlug(slug string) string {
 	}
 	s = strings.ReplaceAll(s, "--", `\`)
 	s = strings.ReplaceAll(s, "-", `\`)
-	return strings.ToLower(s)
+	// `--C--Users--` → `C\Users`：盘符丢了冒号，补回来（真正的 root 通常来自
+	// session 头的 cwd，这里只是没有头时的兜底）。
+	if len(s) >= 2 && s[1] == '\\' && ((s[0] >= 'A' && s[0] <= 'Z') || (s[0] >= 'a' && s[0] <= 'z')) {
+		s = s[:1] + ":" + s[1:]
+	}
+	return normRoot(s)
 }
 
 // parsePiFile 读一个 jsonl，返回会话元信息与可索引的消息行。
@@ -221,21 +230,26 @@ func parsePiFile(path string) (root, title string, rows []piMsg, updated, bytes 
 		}
 		switch e.Type {
 		case "session":
-			root = strings.ToLower(e.Cwd)
+			root = normRoot(e.Cwd)
 		case "message":
 			if e.Message == nil || e.Message.Role == "system" {
 				continue
 			}
 			kind := "text"
+			if e.Message.Role == "toolResult" {
+				kind = "tool" // 工具输出：include_tools 开关靠它
+			}
 			var b strings.Builder
 			for _, c := range e.Message.Content {
 				switch c.Type {
 				case "text":
 					b.WriteString(c.Text)
 					b.WriteString("\n")
-				case "tool_use":
+				case "toolCall", "tool_use":
+					// pi 的写法是 toolCall（不是 Anthropic 的 tool_use）；参数也入库：
+					// 模型搜「上次那条 grep 命令怎么写的」靠的就是这里。
 					kind = "tool"
-					fmt.Fprintf(&b, "🔧 %s\n", c.Name)
+					fmt.Fprintf(&b, "🔧 %s %s\n", c.Name, clipBytes(string(c.Args), 2000))
 				case "tool_result":
 					kind = "tool"
 					var s string
@@ -247,7 +261,8 @@ func parsePiFile(path string) (root, title string, rows []piMsg, updated, bytes 
 					b.WriteString("\n")
 				}
 			}
-			text := strings.TrimSpace(b.String())
+			// 立刻截断：整份 jsonl 可能上百 MB，先攒原始文本再 clip 会把内存吃光。
+			text := clipBytes(strings.TrimSpace(b.String()), limitFor(kind))
 			if text == "" {
 				continue
 			}
@@ -263,6 +278,10 @@ func parsePiFile(path string) (root, title string, rows []piMsg, updated, bytes 
 			rows = append(rows, piMsg{idx: idx, role: e.Message.Role, kind: kind, ts: ts, text: text})
 			idx++
 		}
+	}
+	// Scanner 遇到超长行（>8MB）会中止：不能当成「文件就到这」，否则后面全丢。
+	if err := sc.Err(); err != nil {
+		return root, title, rows, updated, bytes, fmt.Errorf("读 %s: %w", filepath.Base(path), err)
 	}
 	return
 }

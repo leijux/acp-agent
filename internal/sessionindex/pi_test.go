@@ -123,3 +123,74 @@ func TestSyncDoesNotWipePi(t *testing.T) {
 		t.Fatalf("主库同步把 pi 的会话清掉了: %+v", res.Sessions)
 	}
 }
+
+// TestSyncPiToolCallAndToolResult：pi 的工具调用写法是 toolCall（不是 Anthropic 的
+// tool_use），工具输出是 role=toolResult。前者要带上参数（搜「上次那条命令」靠它），
+// 后者必须算 kind=tool —— 否则 include_tools=false 时工具输出也会命中。
+func TestSyncPiToolCallAndToolResult(t *testing.T) {
+	piDir := t.TempDir()
+	toolCall := `{"type":"message","timestamp":"2026-09-16T04:44:39.226Z","message":{"role":"assistant","content":[{"type":"toolCall","id":"c1","name":"bash","arguments":{"command":"go test ./pkg/..."}},{"type":"text","text":"跑一下测试"}]}}`
+	toolResult := `{"type":"message","timestamp":"2026-09-16T04:44:40.226Z","message":{"role":"toolResult","toolCallId":"c1","toolName":"bash","content":[{"type":"text","text":"FAIL TestBundleDigest 摘要不匹配"}]}}`
+	writePi(t, piDir, "--E--go--proj--", "s1", `E:\go\proj`,
+		msg("user", "帮我看下测试为什么红"), toolCall, toolResult)
+
+	idx, err := Open(filepath.Join(t.TempDir(), "idx.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer idx.Close()
+	if _, err := idx.SyncPi(piDir); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1) 工具参数可搜（kind=tool → 需要 include_tools）
+	res, err := idx.Search(Query{Text: "go test ./pkg/...", Limit: 5, IncludeTools: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Sessions) != 1 {
+		t.Fatalf("工具参数没进索引: %+v", res.Sessions)
+	}
+	// 2) 不带 include_tools 时工具输出不该命中
+	res, err = idx.Search(Query{Text: "TestBundleDigest", Limit: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Sessions) != 0 {
+		t.Fatalf("toolResult 应算 kind=tool，不该被普通搜索命中: %+v", res.Sessions)
+	}
+	// 3) 纯文本仍可普通搜索
+	res, err = idx.Search(Query{Text: "测试为什么红", Limit: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Sessions) != 1 {
+		t.Fatalf("用户文本应可搜: %+v", res.Sessions)
+	}
+}
+
+// TestSyncPiEmptyFileClearsOldIndex：文件内容被清空（只剩 session 头）后，
+// 旧索引里那一条必须被覆盖掉，不能永远留着旧文本。
+func TestSyncPiEmptyFileClearsOldIndex(t *testing.T) {
+	piDir := t.TempDir()
+	p := writePi(t, piDir, "--E--go--proj--", "s1", `E:\go\proj`, msg("user", "旧内容马上会被清掉"))
+	idx, err := Open(filepath.Join(t.TempDir(), "idx.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer idx.Close()
+	if _, err := idx.SyncPi(piDir); err != nil {
+		t.Fatal(err)
+	}
+	// 清空成只有 session 头
+	if err := os.WriteFile(p, []byte(`{"type":"session","cwd":"E:\\go\\proj"}`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := idx.SyncPi(piDir); err != nil {
+		t.Fatal(err)
+	}
+	res, _ := idx.Search(Query{Text: "旧内容马上会被清掉", Limit: 5})
+	if len(res.Sessions) != 0 {
+		t.Fatalf("内容清空后旧索引仍残留: %+v", res.Sessions)
+	}
+}
