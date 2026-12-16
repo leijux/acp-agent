@@ -825,13 +825,16 @@ func historyTools(cfg Config, exclude func() string) []tools.Tool {
 	if isDisabledTool(cfg, "history_search") {
 		return nil
 	}
-	return []tools.Tool{history.NewTool(history.Options{
+	ht := history.NewTool(history.Options{
 		IndexPath:    searchIndexPath(),
 		SessionsRoot: sessionsRoot(),
 		PiDir:        piSessionsDir(),
 		DefaultRoot:  cfg.Root,
 		Exclude:      exclude,
-	})}
+	})
+	// history_read 与 history_search 共用同一个索引句柄（同一个 *Tool）：
+	// 搜索给片段，读原文靠它，两者必须看同一份索引。
+	return []tools.Tool{ht, history.NewReadTool(ht)}
 }
 
 // isDisabledTool 判断某个工具是否被 --disable-tools / --no-builtin-tools 关掉。

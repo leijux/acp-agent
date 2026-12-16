@@ -23,6 +23,10 @@ func TestNewACPSessionHasHistorySearch(t *testing.T) {
 	if tool, ok := sc.Registry.Get("history_search"); ok && !tool.ConcurrencySafe() {
 		t.Fatal("history_search 应声明为并发安全（只读）")
 	}
+	// 同一份索引的原文读取工具（搜索只给片段，结论要看原文）。
+	if _, ok := sc.Registry.Get("history_read"); !ok {
+		t.Fatalf("ACP 会话缺少 history_read；现有工具: %v", sc.Registry.Names())
+	}
 }
 
 // TestNewACPSessionRespectsDisableTools：--disable-tools 对它同样生效。
@@ -37,5 +41,8 @@ func TestNewACPSessionRespectsDisableTools(t *testing.T) {
 	defer sc.Close()
 	if _, ok := sc.Registry.Get("history_search"); ok {
 		t.Fatal("--disable-tools history_search 应让 ACP 会话里也不出现")
+	}
+	if _, ok := sc.Registry.Get("history_read"); ok {
+		t.Fatal("--disable-tools history_search 应连带关掉共用索引的 history_read")
 	}
 }

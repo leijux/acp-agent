@@ -191,17 +191,23 @@ func TestToolArgsValidation(t *testing.T) {
 	seedSession(t, sessions, `E:\proj\one`, "session-v", [][2]string{{"随便什么内容", "好"}}, "")
 	tool := newTool(t, sessions)
 
+	// query 留空不再是错：变成「按时间列出最近会话」，见 TestToolListsRecentWhenQueryEmpty。
 	res, _ := tool.Execute(context.Background(), tools.Args{})
-	if !res.IsError {
-		t.Fatal("缺 query 应报错")
+	if res.IsError || !strings.Contains(res.Text(), "按最近更新") {
+		t.Fatalf("缺 query 应走列会话而不是报错: %s", res.Text())
 	}
 	res, _ = tool.Execute(context.Background(), tools.Args{"query": "  "})
-	if !res.IsError {
-		t.Fatal("空 query 应报错")
+	if res.IsError {
+		t.Fatalf("空 query 应走列会话: %s", res.Text())
 	}
 	res, _ = tool.Execute(context.Background(), tools.Args{"query": "随便什么", "since": "上个月"})
 	if !res.IsError {
 		t.Fatal("看不懂的 since 应报错")
+	}
+	// 列会话模式下 since 也一样要校验
+	res, _ = tool.Execute(context.Background(), tools.Args{"since": "上个月"})
+	if !res.IsError {
+		t.Fatal("列会话模式下看不懂的 since 也应报错")
 	}
 	// 合法 but 无结果
 	res, _ = tool.Execute(context.Background(), tools.Args{"query": "完全不存在的词汇组合"})
@@ -232,6 +238,98 @@ func TestToolEmptyIndexStartsBackgroundBuild(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 	}
 	t.Fatalf("后台建索引超时，最后输出:\n%s", res.Text())
+}
+
+// TestToolListsRecentWhenQueryEmpty：query 留空 = 按最近更新列会话（不再报错），
+// 当前会话依旧排除。
+func TestToolListsRecentWhenQueryEmpty(t *testing.T) {
+	sessions := t.TempDir()
+	seedSession(t, sessions, `E:\proj\one`, "session-old", [][2]string{{"旧话题", "好"}}, "")
+	seedSession(t, sessions, `E:\proj\one`, "session-current", [][2]string{{"这次对话", "好"}}, "")
+	seedSession(t, sessions, `E:\proj\two`, "session-other-project", [][2]string{{"别的项目", "好"}}, "")
+
+	tool := newTool(t, sessions, func(o *Options) {
+		o.Exclude = func() string { return "session-current" }
+	})
+	res, _ := tool.Execute(context.Background(), tools.Args{})
+	text := res.Text()
+	if !strings.Contains(text, "session-old") || !strings.Contains(text, "按最近更新") {
+		t.Fatalf("应列出当前项目的旧会话:\n%s", text)
+	}
+	if strings.Contains(text, "session-current") {
+		t.Fatalf("当前会话应排除:\n%s", text)
+	}
+	if strings.Contains(text, "session-other-project") {
+		t.Fatalf("默认只看当前项目:\n%s", text)
+	}
+
+	// scope=all 才把别的项目也列出来
+	res, _ = tool.Execute(context.Background(), tools.Args{"scope": "all"})
+	text = res.Text()
+	if !strings.Contains(text, "session-old") || !strings.Contains(text, "session-other-project") {
+		t.Fatalf("scope=all 应跨项目:\n%s", text)
+	}
+
+	// limit 限制条数
+	res, _ = tool.Execute(context.Background(), tools.Args{"scope": "all", "limit": 1})
+	if !strings.Contains(res.Text(), "1 个会话") {
+		t.Fatalf("limit=1 应只给 1 个:\n%s", res.Text())
+	}
+}
+
+// TestToolSortByTime：sort=time 按最近更新倒序（默认是相关度）。
+func TestToolSortByTime(t *testing.T) {
+	sessions := t.TempDir()
+	seedSession(t, sessions, `E:\proj\one`, "session-a", [][2]string{{"共同关键词量子纠缠", "好"}}, "")
+	time.Sleep(15 * time.Millisecond) // 让两次 SaveSession 的 updated_at 分出先后
+	seedSession(t, sessions, `E:\proj\one`, "session-b", [][2]string{{"共同关键词量子纠缠（第二次）", "好"}}, "")
+
+	tool := newTool(t, sessions)
+	res, _ := tool.Execute(context.Background(), tools.Args{"query": "共同关键词", "sort": "time"})
+	text := res.Text()
+	i, j := strings.Index(text, "session-b"), strings.Index(text, "session-a")
+	if i < 0 || j < 0 || i > j {
+		t.Fatalf("sort=time 应把最新更新的 session-b 排在前:\n%s", text)
+	}
+}
+
+// TestHistoryReadTool：history_read 取某会话原文（尾部 / 按 role / 未知会话报错）。
+func TestHistoryReadTool(t *testing.T) {
+	sessions := t.TempDir()
+	seedSession(t, sessions, `E:\proj\one`, "session-r", [][2]string{
+		{"第一问", "第一答"},
+		{"第二问", "最后的结论就在这里"},
+	}, "")
+
+	tool := newTool(t, sessions)
+	read := NewReadTool(tool)
+	if read.Name() != "history_read" || !read.ConcurrencySafe() || read.Mutates() {
+		t.Fatalf("工具元信息不对: %s", read.Name())
+	}
+
+	res, _ := read.Execute(context.Background(), tools.Args{"session_id": "session-r", "tail": 2})
+	text := res.Text()
+	if !strings.Contains(text, "第二问") || !strings.Contains(text, "最后的结论就在这里") {
+		t.Fatalf("tail=2 应包含最后两条:\n%s", text)
+	}
+	if strings.Contains(text, "第一问") {
+		t.Fatalf("tail=2 不该带出第一条:\n%s", text)
+	}
+
+	res, _ = read.Execute(context.Background(), tools.Args{"session_id": "session-r", "role": "assistant"})
+	text = res.Text()
+	if strings.Contains(text, "第一问") || !strings.Contains(text, "第一答") {
+		t.Fatalf("role=assistant 应只剩回答:\n%s", text)
+	}
+
+	res, _ = read.Execute(context.Background(), tools.Args{"session_id": "nope"})
+	if !res.IsError {
+		t.Fatal("未知会话应报错")
+	}
+	res, _ = read.Execute(context.Background(), tools.Args{})
+	if !res.IsError {
+		t.Fatal("缺 session_id 应报错")
+	}
 }
 
 func TestParseSince(t *testing.T) {

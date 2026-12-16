@@ -402,7 +402,7 @@ LIKE 查询（2 字兜底）         51 ms
 
 ---
 
-## 12. 提供给模型的工具（`history_search`）
+## 12. 提供给模型的工具（`history_search` / `history_read`）
 
 `acp-agent --search` 是给人用的；给模型的是同一份索引上的工具，实现在
 `internal/history/tool.go`（单独成包：放 `internal/tools` 会形成
@@ -434,12 +434,30 @@ cmd 知道；SDK 用户想用同一个工具，自己 `history.NewTool` 塞进 `
 `pkg/agent` 顺带加了一条通用规则：`Config.Tools` 里实现 `Close() error` 的工具会被
 registry 的 cleanup 回收（索引库句柄、连接池都在这一类）。
 
-### 12.3 测试
+### 12.3 无关键词：列会话与读原文（`history_read`）
 
-`internal/history/tool_test.go`（7 例）：跨会话命中、默认只用当前项目、`scope=all`
-跨项目、排除当前会话、只剩被排除的会话时给「没有匹配」、`include_tools` 开关与
-空结果提示、参数校验（缺 query / 空 query / 坏 since）、空索引时后台建（不阻塞）并
-在第二轮可搜、`since` 解析。
+单靠 `history_search` 做不了两件事，各补了一个口子：
+
+| 缺口 | 口子 | 实现 |
+|---|---|---|
+| 不知道搜什么词，只想看看最近有哪些会话 | `history_search` 的 **`query` 留空** | `sessionindex.List(Query)`：只读 `sessions` 表，`ORDER BY updated_at DESC`，不走 FTS；`root`/`since`/`limit` 照旧，`Total` 是过滤后全量 |
+| 片段不够，要看原文（尤其是会话最后一条总结） | 工具 **`history_read`** | `sessionindex.Read(ReadQuery)`：`msgs` 表走 `msgs_sid` 索引，`role` / `from`+`to`（闭区间，`to<=0` 不限）/ `tail`（最后 N 条，返回时翻回 idx 升序）/ `limit`（默认 20 上限 100）/ 每条截断 4KB |
+
+`history_read` 与 `history_search` **共用同一个 `*Tool`**（同一份索引句柄 + 同一套增量同步），
+所以 `--disable-tools history_search` 把两个一起关；两个工具都注册在同一处
+（`cmd/acp-agent/main.go` 的 `historyTools` 与 `acp_sessions.go`）。
+空结果与错 id 的区别：会话在索引里、只是区间内没消息 → 返回「没有符合条件的消息」；
+会话根本不在索引里 → 报错（否则模型会以为这个会话是空的）。
+输出上限：列表 6KB（与搜索一致）；读原文 8KB（超了从**开头**丢，tail 模式要的正是末尾）。
+
+### 12.4 测试
+
+`internal/history/tool_test.go`：跨会话命中、默认只用当前项目、`scope=all`
+跨项目、排除当前会话、只剩被排除的会话时给「没有匹配」、工具输出不入索引（旧 `include_tools` 传了也不命中）、
+参数校验（坏 since 两种模式都报；空 query = 列会话）、`sort=time` 按最近更新排、
+空索引时后台建（不阻塞）并在第二轮可搜、`since` 解析、`history_read`（tail / role / 未知会话报错 / 缺 session_id）。
+`internal/sessionindex/read_test.go`：`List`（时间倒序 / root / since / limit 与 Total）、
+`Read`（tail 升序返回 / from-to 闭区间 / role / limit / 截断 / 空区间不报错 / 未知会话报错）。
 
 真机验证（`-p` + `--permissions readonly`）：模型自主调用
 `→ history_search query="worktree 隔离"` → `✓ 1.31s`，返回会话标题与命中数。

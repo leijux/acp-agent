@@ -75,6 +75,7 @@ func (a *app) newACPSession(cwd string) (acp.SessionConfig, error) {
 			DefaultRoot:  root,
 		})
 		reg.MustRegister(ht)
+		reg.MustRegister(history.NewReadTool(ht))
 		reg.AddCleanup(func() { _ = ht.Close() })
 	}
 
