@@ -2,6 +2,8 @@ package main
 
 import (
 	"testing"
+
+	"github.com/leijux/acp-agent/internal/tools"
 )
 
 // TestNewACPSessionHasHistorySearch 是「pi 兼容/编排器连上来的会话没有 history_search」
@@ -26,6 +28,34 @@ func TestNewACPSessionHasHistorySearch(t *testing.T) {
 	// 同一份索引的原文读取工具（搜索只给片段，结论要看原文）。
 	if _, ok := sc.Registry.Get("history_read"); !ok {
 		t.Fatalf("ACP 会话缺少 history_read；现有工具: %v", sc.Registry.Names())
+	}
+}
+
+// TestNewACPSessionWithProcessRegistry 回归：ACP 模式下 a.rawReg 带着 newApp
+// 通过 Config.Tools 注册的 history_search / history_read，inheritMCPTools 若
+// 无差别复制，接着 newACPSession 用 MustRegister 再注册一次就会 panic
+// 「工具 "history_search" 重复注册」—— 每个 session/new 都起不来。
+func TestNewACPSessionWithProcessRegistry(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("ACP_AGENT_DATA", dir)
+	raw := tools.NewRegistry()
+	if err := raw.Register(historyTools(Config{Root: dir}, func() string { return "" })...); err != nil {
+		t.Fatalf("register history tools: %v", err)
+	}
+	// 远端 MCP 工具仍然要继承进会话。
+	if err := raw.Register(fakeTool{name: "mcp__demo__ping"}); err != nil {
+		t.Fatalf("register mcp tool: %v", err)
+	}
+	a := &app{cfg: Config{Root: dir}, rawReg: raw}
+	sc, err := a.newACPSession(dir)
+	if err != nil {
+		t.Fatalf("newACPSession: %v", err)
+	}
+	defer sc.Close()
+	for _, name := range []string{"history_search", "history_read", "mcp__demo__ping"} {
+		if _, ok := sc.Registry.Get(name); !ok {
+			t.Fatalf("会话缺少 %q；现有工具: %v", name, sc.Registry.Names())
+		}
 	}
 }
 

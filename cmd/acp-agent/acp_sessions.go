@@ -116,12 +116,20 @@ func (a *app) sessionSubagentRunnerEx(root string) tools.SubagentRunnerEx {
 //
 // MCP 连接是进程级成本（子进程 + 握手），不适合每个会话重连；工具对象本身
 // 无状态（每次调用发一条 JSON-RPC），多个 registry 共享同一实例是安全的。
-// 内置工具已经在会话 registry 里按本会话的 Policy 建好，跳过它们。
+//
+// 只复制 mcp__ 前缀的名字：进程级 rawReg 里还有 newApp 通过 Config.Tools
+// 注册的 history_search / history_read（以及技能工具）——它们已经是按进程根
+// 构造的，会话级要按本会话 cwd 重建。曾经这里无差别复制，接着
+// newACPSession 又用 MustRegister 注册会话级 history_search → 每个 session/new
+// 都 panic「工具重复注册」。
 func (a *app) inheritMCPTools(reg *tools.Registry) {
 	if a.rawReg == nil || reg == nil {
 		return
 	}
 	for _, name := range a.rawReg.Names() {
+		if !strings.HasPrefix(name, "mcp__") {
+			continue
+		}
 		if _, ok := reg.Get(name); ok {
 			continue
 		}
