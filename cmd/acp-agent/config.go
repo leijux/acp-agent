@@ -368,6 +368,12 @@ func (c *Config) applyFlags(f *flags) {
 		}
 		c.Subagent.KeepOnInterrupt = true
 	}
+	if f.verboseSubagents {
+		if c.Subagent == nil {
+			c.Subagent = &SubagentConfig{}
+		}
+		c.Subagent.Verbose = true
+	}
 	if f.webSearch != "" {
 		c.ensureWeb()
 		c.Web.Search.Provider = f.webSearch

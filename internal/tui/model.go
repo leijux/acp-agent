@@ -46,7 +46,9 @@ type Model struct {
 	note    string
 	header  string
 	status  string
-	perm    *permState
+	// activity 是背景活动行（子代理进度）：原地刷新的固定行，不进滚动历史。
+	activity string
+	perm     *permState
 
 	// 输入历史（纯内存，本进程内提交过的 prompt）。
 	//
@@ -220,6 +222,15 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case StatusMsg:
 		m.status = msg.Text
+		return m, nil
+
+	case ActivityMsg:
+		if m.activity == msg.Text {
+			return m, nil
+		}
+		m.activity = msg.Text
+		// 出现/消失会占一行，视口高度跟着变（layout 里按 activity 扣）。
+		m.layout()
 		return m, nil
 
 	case FreezeMsg:
@@ -894,7 +905,7 @@ func (m *Model) jump(dir int) {
 
 // ---------- 布局与渲染 ----------
 
-// layout 计算视口高度：header 1 行 + 视口 + [权限行] + 输入 1 行 + 状态 1 行。
+// layout 计算视口高度：header 1 行 + 视口 + [权限行] + [活动行] + 输入 1 行 + 状态 1 行。
 func (m *Model) layout() {
 	h := m.height
 	if h <= 0 {
@@ -903,6 +914,9 @@ func (m *Model) layout() {
 	extra := 0
 	if m.perm != nil {
 		extra = 1
+	}
+	if m.activity != "" {
+		extra++
 	}
 	vpH := h - 3 - extra
 	if vpH < 1 {
@@ -1071,6 +1085,10 @@ func (m *Model) viewString() string {
 
 	if m.perm != nil {
 		rows = append(rows, ansi.Truncate(m.permView(), m.width, "…"))
+	}
+	if m.activity != "" {
+		// 背景活动行（子代理进度）：放在输入行之上，不占滚动历史。
+		rows = append(rows, ansi.Truncate(escDim+m.activity+escReset, m.width, "…"))
 	}
 	rows = append(rows, ansi.Truncate(m.in.view(prompt, m.width), m.width, ""))
 	rows = append(rows, ansi.Truncate(m.statusView(), m.width, ""))

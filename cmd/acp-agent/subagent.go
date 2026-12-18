@@ -49,6 +49,11 @@ type SubagentConfig struct {
 	// 不连带终止后台子代理（默认会全部终止：用户以为停了，
 	// 但子代理还在改文件是最坏的预期）。
 	KeepOnInterrupt bool `json:"keepOnInterrupt,omitempty"`
+	// Verbose 为 true 时逐条回显子代理的工具调用（主视图一行一个 ⚙）。
+	//
+	// 默认关：worker 跑 40 步就是 40 行齿轮，主对话会被刷没。默认只给活动栏
+	// （一行原地刷新）+ `/subagents` 明细；这里只是排查时的开关。
+	Verbose bool `json:"verbose,omitempty"`
 }
 
 // isSelf 报告是否要启动自身。
@@ -199,6 +204,11 @@ func (a *app) runSubagentOutcome(ctx context.Context, root, role, task string) (
 	}
 
 	started := time.Now()
+	// 这次运行的可见状态：活动栏（一行）+ /subagents 明细。结束（包括启动失败、
+	// 取消、报错）都要摘掉，否则活动行会永远挂在屏幕上。
+	run := a.beginSubagentRun(role)
+	outcome := "error"
+	defer func() { a.endSubagentRun(run, outcome) }()
 	if a.term != nil {
 		// 不再重复 task：上面那行「→ delegate agent=… task=…」已经打过了。
 		line := "启动"
@@ -217,7 +227,7 @@ func (a *app) runSubagentOutcome(ctx context.Context, root, role, task string) (
 		Spec:         spec,
 		ClientInfo:   acp.Implementation{Name: "acp-agent", Version: version},
 		OnPermission: a.subagentPermission(role),
-		OnUpdate:     a.subagentUpdate(role),
+		OnUpdate:     a.subagentUpdate(run),
 		Stderr:       stderr,
 	})
 	if err != nil {
@@ -233,6 +243,7 @@ func (a *app) runSubagentOutcome(ctx context.Context, root, role, task string) (
 		a.subagentDone(role, started, 0, "", err)
 		return tools.SubagentOutcome{}, err
 	}
+	outcome = "done"
 	a.subagentDone(role, started, res.ToolCalls, res.Text, nil)
 
 	out := tools.SubagentOutcome{
@@ -387,16 +398,25 @@ func (a *app) subagentLine(format string, args ...any) {
 	a.term.printf(format+"\n", args...)
 }
 
-// subagentUpdate 把子代理的活动回显出来，让用户看出「现在跑到子代理里了」，
-// 而不是以为主代理卡死。
+// subagentDetail 输出一行「过程细节」（子代理的每一次工具调用）。
 //
-// 只画两层：启动/结束各一行，中间的工具调用缩进一级；子代理自己的回复
-// 不往主视图里灌（那是给主模型看的，刷屏只会盖掉主对话）。
-func (a *app) subagentUpdate(role string) func(acp.SubagentUpdate) {
+// 与 subagentLine 的区别是**默认不打**：子代理跑 40 步就是 40 行 ⚙，主视图会
+// 被刷没（而且 setKind/endPendingLine 还会把主流式正文切成两块）。过程改由
+// 活动栏（一行原地刷新）+ /subagents 明细承载；--verbose-subagents / config
+// subagent.verbose / `/subagents verbose on` 才恢复逐条回显。
+func (a *app) subagentDetail(format string, args ...any) {
+	if !a.subagentVerbose() {
+		return
+	}
+	a.subagentLine(format, args...)
+}
+
+// subagentUpdate 把子代理的活动记入活动栏 / 明细，只把「必须让人看见」的
+// 失败单独打一行。
+//
+// 成功步骤默认不进主对话流（见 subagent_activity.go 顶部说明）。
+func (a *app) subagentUpdate(run *subagentRun) func(acp.SubagentUpdate) {
 	return func(u acp.SubagentUpdate) {
-		if a.term == nil {
-			return
-		}
 		switch u.Kind {
 		case acp.SessionUpdateToolCall:
 			if u.ToolCall == nil {
@@ -406,15 +426,28 @@ func (a *app) subagentUpdate(role string) func(acp.SubagentUpdate) {
 			if strings.TrimSpace(title) == "" {
 				title = u.ToolCall.Kind
 			}
-			a.subagentLine("    %s %s", a.term.paint(cDim, "⚙"),
-				a.term.paint(cDim, truncRunes(firstLine(title, 78), 78)))
+			title = firstLine(title, 200)
+			run.noteStep(u.ToolCall.Kind, title)
+			if a.term != nil {
+				a.subagentDetail("    %s %s", a.term.paint(cDim, "⚙"),
+					a.term.paint(cDim, truncRunes(firstLine(title, 78), 78)))
+			}
+			a.refreshSubagentActivity(false)
 		case acp.SessionUpdateToolCallUpdate:
-			// 失败的工具调用单独报一行；成功的不报，避免一步两行。
+			// 失败的工具调用单独报一行：那是用户/模型都可能要处理的（授权、改参数）。
+			// 同一处重复失败只报一次，否则重试会把主视图刷满。
 			if u.ToolCall == nil || !isFailedStatus(u.ToolCall.Status) {
 				return
 			}
+			title := truncRunes(firstLine(firstNonBlank(u.ToolCall.Title, u.ToolCall.Name), 78), 78)
+			if !run.noteFailure(title) {
+				return
+			}
+			if a.term == nil {
+				return
+			}
 			a.subagentLine("    %s %s", a.term.paint(cRed, "✗"),
-				a.term.paint(cRed, truncRunes(firstLine(firstNonBlank(u.ToolCall.Title, u.ToolCall.Name), 78), 78)))
+				a.term.paint(cRed, title))
 		}
 	}
 }

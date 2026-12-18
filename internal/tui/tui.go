@@ -94,6 +94,15 @@ type HeaderMsg struct{ Text string }
 // StatusMsg 更新底部状态行右侧文字。
 type StatusMsg struct{ Text string }
 
+// ActivityMsg 更新「背景活动行」（子代理执行进度）。空文本 = 清掉该行。
+//
+// 与 StatusMsg 分开：状态行归主 turn（运行中 + 计时），活动行是并行背景任务的
+// 摘要，两者可能同时有内容 —— 混用一个字段会互相抹掉。
+//
+// 这一行是**原地刷新**的固定行，不产生块行、不占滚动历史：子代理跑 40 步
+// 工具不该在主对话里留下 40 行 ⚙。
+type ActivityMsg struct{ Text string }
+
 // AskMsg 请求一次权限确认；界面按键后把 "y"/"a"/"n"/"d" 写回 Reply。
 type AskMsg struct {
 	Tool  string
@@ -429,6 +438,9 @@ func (u *UI) SetHeader(s string) { u.Send(HeaderMsg{Text: s}) }
 
 // SetStatus 更新底部状态行。
 func (u *UI) SetStatus(s string) { u.Send(StatusMsg{Text: s}) }
+
+// SetActivity 更新背景活动行（子代理进度）；传空串清掉。
+func (u *UI) SetActivity(s string) { u.Send(ActivityMsg{Text: s}) }
 
 // SetMouse 开关鼠标上报。
 func (u *UI) SetMouse(on bool) { u.Send(MouseToggleMsg{On: on}) }

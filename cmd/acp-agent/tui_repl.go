@@ -183,10 +183,15 @@ func decideSubmit(input string, busy bool) submitAction {
 }
 
 // isAwaitCmd 判断是否为 /await（包括 /await cancel …）。
-// 单独抽出来是因为 tuiSubmitLoop 要对它破例：运行中也立即执行。
+//
+// 名字保留（已有调用点/测试按它写），实际含义是「立即执行的只读命令」：
+// /subagents 也算 —— 两者都只看宿主侧状态，不碰会话/工具/模型。
 func isAwaitCmd(input string) bool {
 	fields := strings.Fields(strings.ToLower(input))
-	return len(fields) > 0 && fields[0] == "/await"
+	if len(fields) == 0 {
+		return false
+	}
+	return fields[0] == "/await" || fields[0] == "/subagents"
 }
 
 func (a *app) tuiSubmitLoop(ctx context.Context, ui *tui.UI, ctl *turnCtl, sup *awaitSupervisor) {

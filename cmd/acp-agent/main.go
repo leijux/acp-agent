@@ -143,6 +143,8 @@ type flags struct {
 	role            string
 	maxSubagents    int
 	keepSubagents   bool
+	// verboseSubagents 逐条回显子代理的工具调用（默认只在活动栏 / /subagents 里）。
+	verboseSubagents bool
 	// --search / --reindex：历史会话检索（见 docs/history.md）
 	search        string
 	searchSince   string
@@ -232,6 +234,7 @@ func newFlagSet(f *flags) *flag.FlagSet {
 	fs.StringVar(&f.role, "role", "", "子代理角色：worker/researcher/reviewer/oracle/planner（只由主进程传给子代理）")
 	fs.IntVar(&f.maxSubagents, "max-subagents", 0, "全局并发子代理上限（默认 4，超出的排队）")
 	fs.BoolVar(&f.keepSubagents, "keep-subagents-on-interrupt", false, "Esc/Ctrl-C 只停当前轮，不终止后台子代理")
+	fs.BoolVar(&f.verboseSubagents, "verbose-subagents", false, "逐条回显子代理的工具调用（默认只汇总在活动栏与 /subagents 明细里）")
 	fs.StringVar(&f.search, "search", "", "检索历史会话（跨项目全文搜索）后退出")
 	fs.StringVar(&f.searchSince, "since", "", "--search 只看这段时间之后更新过的会话：7d / 24h / 2w / 2026-12-01")
 	fs.StringVar(&f.searchRole, "search-role", "", "--search 只看某类消息：user / assistant / tool")
@@ -615,6 +618,10 @@ type app struct {
 
 	// subPerm 记住子代理授权里的「总是允许/总是拒绝」。
 	subPerm subagentPermCache
+
+	// subAct 是子代理活动的聚合视图：活动栏（一行原地刷新）+ /subagents 明细。
+	// 零值可用（非交互模式下静默：没有 ui 就不推活动栏）。
+	subAct subagentActivity
 
 	// Esc 由界面自己处理（行式 REPL 的按键层已随之删除）。
 

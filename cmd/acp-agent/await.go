@@ -8,7 +8,8 @@ package main
 //     internal/tools/subagent_tools.go 的 SubagentOutputTool.awaitResult）；
 //  2. agent 收进 RunResult.Awaiting，本轮正常结束 —— 用户与界面立刻拿回控制权；
 //  3. 本文件的 supervisor 在后台接着等那个 bash 会话 / 子代理任务，结束后把结果
-//     包成一条 <task_notification> 消息推进 channel；
+//     包成一条 <task_notification> 消息；同一个窗口（awaitCoalesceWindow）内结束的
+//     多个任务**合成一条**再推进 channel（否则 4 个并行子代理 = 4 次完整模型请求）；
 //  4. TUI 的提交循环收到它就像收到一条输入：起一轮新对话。
 //
 // 为什么只有 TUI：ACP 没有 server-initiated turn，--mode json/rpc 由调用方驱动，
@@ -18,6 +19,8 @@ package main
 // 不变量：
 //   - 唤醒消息是**新的 user 消息**，绝不去改写已经发出去的 tool_result
 //     （消息不可变 + 前缀缓存 + tool-pair 折叠都依赖这一点）；
+//   - 合并后的消息**仍以 `<task_notification` 开头**：internal/agent 的
+//     isHostInjected 靠这个前缀跳过自动记忆召回；
 //   - 同一个外部资源只挂一个 watcher（重复 Submit 直接忽略）；
 //   - 等待用的 ctx 是界面级的，不是那一轮 turn 的 —— turn 结束会 cancel；
 //     每条等待再挂一个子 ctx，好让 /await cancel 只停这一条、不影响别的。
@@ -42,7 +45,24 @@ const (
 	awaitMaxPerSession = 20
 	// awaitNotifyMaxChars 是唤醒消息里最多带多少内容（按 rune 计）。
 	awaitNotifyMaxChars = 4000
+	// awaitCoalesceMaxChars 是**合并**后单条唤醒消息的字符上限。
+	//
+	// 按条均分：如果让第一条吃掉全部预算，后面的任务就等于没通知到。
+	awaitCoalesceMaxChars = 8000
 )
+
+// awaitCoalesceWindow 是唤醒合并窗口：窗口内结束的后台任务合成一条通知、
+// 只起一轮模型请求。
+//
+// 为什么要有它：四个并行子代理各自结束就会各自 push 一条（见 watch），空闲时
+// 每一条都开一整轮对话 —— 4 次全量上下文请求、4 次计费，而且前几轮只看到半份
+// 结果。并入一条后只叫醒一次。
+//
+// 固定窗口（不是 debounce）：第一条触发定时器，到点就 flush，不让后到的
+// 事件一直把唤醒往后拖 —— 延迟有上限（≤ 窗口），后面的进下一个窗口。
+//
+// 是 var 而不是 const：测试里要调小，否则每个用例白等 800ms。
+var awaitCoalesceWindow = 800 * time.Millisecond
 
 // bashReader 是 supervisor 需要的最小能力（真实实现是 *tools.BashManager）。
 // 抽成接口只为了能测：dedupe / 预算 / 超时文案不该靠真起进程验证。
@@ -91,6 +111,14 @@ type awaitSupervisor struct {
 	mu   sync.Mutex
 	seen map[string]*awaitWatch // 外部资源 id → 正在等的；同一资源只挂一个
 	n    int                    // 本会话已用掉的等待次数
+
+	// 唤醒合并的缓冲：watch 结束后不再逐条 push，而是先进这里，窗口到点
+	// 由 flush 合成一条推出去。qmu 单独一把锁：flush 会在定时器 goroutine
+	// 里跑，不能和 mu（Submit/Cancel 用）扯上关系。
+	qmu     sync.Mutex
+	pending []string       // 待合并的通知（已完成、还没推到 wake）
+	timer   *time.Timer    // 窗口定时器；nil 表示当前没有未冲刷的通知
+	pctx    context.Context // 窗口里第一条通知带进来的投递 ctx
 }
 
 func newAwaitSupervisor(bash bashReader, sub subagentWaiter) *awaitSupervisor {
@@ -124,7 +152,8 @@ func (s *awaitSupervisor) Submit(ctx context.Context, list []*tools.Await) []str
 		if s.n >= awaitMaxPerSession {
 			s.mu.Unlock()
 			// 预算用完：立刻回一条，让模型知道别再等了（而不是静默丢掉）。
-			s.push(ctx, fmt.Sprintf(
+			// 也走合并队列：它和其他完成通知一样是唤醒消息，分开发只会多开一轮。
+			s.enqueue(ctx, fmt.Sprintf(
 				"<task_notification id=%q status=\"budget_exhausted\">\n"+
 					"本次会话的后台等待次数已用完（上限 %d）。请改用主动查询（bash_output / subagent_output 的 wait=\"none\"），或直接终止它。\n"+
 					"</task_notification>\n这是宿主的自动通知，不是用户输入。", aw.ID, awaitMaxPerSession))
@@ -165,7 +194,87 @@ func (s *awaitSupervisor) watch(parent, wctx context.Context, aw *tools.Await) {
 		// （否则 /await cancel 就成了「取消不掉」）。
 		return
 	}
-	s.push(parent, taskNotification(aw, out))
+	// 不直接 push：先进合并队列，窗口到点合成一条（见 awaitCoalesceWindow）。
+	s.enqueue(parent, taskNotification(aw, out))
+}
+
+// enqueue 把一条唤醒通知放进合并队列，必要时启动窗口定时器。
+//
+// ctx 是界面级投递 ctx：窗口里第一条的 ctx 存着给 flush 用（之后的到达者
+// 跟它同一个生命周期）。
+func (s *awaitSupervisor) enqueue(ctx context.Context, note string) {
+	if note == "" {
+		return
+	}
+	s.qmu.Lock()
+	s.pending = append(s.pending, note)
+	if s.pctx == nil {
+		s.pctx = ctx
+	}
+	if s.timer == nil {
+		s.timer = time.AfterFunc(awaitCoalesceWindow, s.flush)
+	}
+	s.qmu.Unlock()
+}
+
+// flush 是窗口到点：把攒下的通知合成一条推出。
+func (s *awaitSupervisor) flush() {
+	s.qmu.Lock()
+	notes := s.pending
+	ctx := s.pctx
+	s.pending, s.pctx, s.timer = nil, nil, nil
+	s.qmu.Unlock()
+	if len(notes) == 0 {
+		return
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	s.push(ctx, joinAwakenNotes(notes))
+}
+
+// joinAwakenNotes 把同一窗口内完成的通知拼成一条消息。
+//
+// 三条铁律：
+//   - **必须以 `<task_notification` 开头**：internal/agent 的 isHostInjected
+//     靠这个前缀判「宿主注入」并跳过自动记忆召回；在前面加标题行会把合并
+//     通知变成普通用户输入，召回就会拿它当检索词。
+//   - 只有一条时原样返回：单任务的措辞与截断逻辑一点不变（既有文案与测试
+//     都依赖它）。
+//   - 多条时按条均分 awaitCoalesceMaxChars，每条都截断并标注，避免第一条吃
+//     光预算、后面的任务等于没通知到。
+func joinAwakenNotes(notes []string) string {
+	if len(notes) == 1 {
+		return notes[0]
+	}
+	per := awaitCoalesceMaxChars / len(notes)
+	if per < 200 {
+		// 极多通知：保证每条至少能看到开头（id/状态/第一行）。
+		per = 200
+	}
+	if per > awaitNotifyMaxChars {
+		per = awaitNotifyMaxChars
+	}
+	var b strings.Builder
+	for i, n := range notes {
+		if i > 0 {
+			b.WriteString("\n\n")
+		}
+		b.WriteString(clipRunes(n, per))
+	}
+	return b.String()
+}
+
+// clipRunes 按 rune 截断并标注（await.go 内部用；tools.clip 在别的包）。
+func clipRunes(s string, max int) string {
+	if max <= 0 {
+		return s
+	}
+	r := []rune(s)
+	if len(r) <= max {
+		return s
+	}
+	return string(r[:max]) + "\n…（本条已截断）"
 }
 
 // wait 按 Await 的类型分派到对应的来源。

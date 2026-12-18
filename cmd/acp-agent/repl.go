@@ -401,6 +401,7 @@ const replHelp = `
   /compact         立即压缩上下文
   /context         显示上下文占用
   /await [cancel]  查看/取消正在等的后台任务（结束后自动唤醒；cancel 只停唤醒，不停任务）
+  /subagents [n]   查看子代理运行清单/第 n 次运行的逐条明细（verbose on|off 逐条回显工具调用）
   /model [id]      查看或切换模型
   /tools           列出可用工具
   /cost            本次会话累计用量
@@ -494,6 +495,11 @@ func (a *app) command(ctx context.Context, input string) (bool, error) {
 		// 后台等待的列表/取消。不改会话与工具状态，所以运行中也能立即用
 		// （见 tui_repl.go 里 busy 分支对它的特殊处理）。
 		return false, a.printAwait(arg)
+
+	case "/subagents":
+		// 子代理的执行明细：只读视图，同样不碰会话与工具状态，运行中也能看
+		// （子代理正在跑时恰恰是最想看它跑到哪一步的时候）。
+		return false, a.printSubagents(arg)
 
 	case "/model":
 		if arg == "" {

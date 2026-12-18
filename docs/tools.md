@@ -194,13 +194,22 @@ name / description / location，**正文按需加载** —— 几十个技能常
   用完直接回一条 `status="budget_exhausted"`，而不是静默丢掉。
 - **同一资源只挂一个 watcher**：`parallel` 里两个 `bash_output` 指向同一个 `sessionId`
   只唤醒一次，不重复开轮。
+- **唤醒合并**（`awaitCoalesceWindow`，800ms 固定窗口）：同一个窗口内结束的多个任务
+  合成**一条** `<task_notification>` 只推一次 —— 否则 4 个并行子代理各自结束就各开
+  一整轮模型请求（还只能看到半份结果）。固定窗口而非 debounce：第一条触发定时器、
+  到点就冲刷，后到的事件进下一个窗口，延迟有上限。合并后总长受
+  `awaitCoalesceMaxChars`（8000 rune）约束，按条**均分**预算并标注截断（让第一条吃掉
+  全部预算，后面的等于没通知到）；只有一条时输出**原样不变**。合并消息仍以
+  `<task_notification` 开头——`internal/agent` 的 `isHostInjected` 靠这个前缀跳过
+  自动记忆召回。
 - **等待期间用户可以照常输入**：新输入先跑；通知若在轮次中途到达，先攒在提交循环
   自己的 `pendingWake` 里，等这一轮结束再开（**不能**用 `agent.FollowUp`：它只在一轮
   内部被取走，唤醒往往落在「run 已返回、turnDone 还没发出」那几微秒，交给 agent 就
   等于寄给一个已经结束的 run）。
 - **`/await` 可以列出与取消**：`/await` 显示在等谁、已等多久、本会话用了几次；
   `/await cancel <id|all>` 只停唤醒（命令/子代理还在跑，要停用 `bash_kill` /
-  `subagent_kill`），且**不注入历史**。`/await` 是唯一在运行中也立即执行的斜杠命令。
+  `subagent_kill`），且**不注入历史**。`/await` 与 `/subagents`（子代理运行清单/明细）
+  是仅有的两个在运行中也立即执行的斜杠命令。
 - **唤醒消息是普通 user 消息**，带 `<task_notification>` 标签并写明「宿主自动通知，
   不是用户输入」——否则模型容易把它当成新指令，甚至把命令重跑一遍。
 - 已经结束的会话不转后台：那一次就直接把全文和 `[done(exit N)]` 交出去。

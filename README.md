@@ -86,7 +86,7 @@ acp-agent -mcp-status                 # 连 MCP server 并列出工具
 - 会话自动落盘为 SQLite（每项目一个 `sessions.db`，按工作目录分区 `sessions/<sha1(root)[:12]>/`，一会话一行）；`-c` 只接本项目最近一次，`-r` 从本项目的历史里挑。旧的 JSONL 会话会在首次打开时自动导入。
 - 上下文压缩由 kernel 驱动（何时压、压哪一段由它的 nudge 给出），压缩事件实时上报。
 - **MCP**：自动加载 `~/.pi/agent/mcp.json`、工作目录与配置目录下的 `.mcp.json`（后者覆盖同名 server）、工作目录的 `.pi/mcp.json`，也可 `--mcp-config <文件>`（或 `ACP_AGENT_MCP_CONFIG`）/ `--mcp-json <JSON>`（后者是叠加）；远程工具名为 `mcp__<server>__<tool>`，与内建工具共用一套权限门禁。
-- **子代理**：`delegate` 用 ACP 拉起自身（自动加 `--permissions ask --disable-tools delegate --no-mcp`），子代理的工具确认回传主进程裁决；启动/工具调用/耗时/结论预览回显在主视图。
+- **子代理**：`delegate` 用 ACP 拉起自身（自动加 `--permissions ask --disable-tools delegate --no-mcp`），子代理的工具确认回传主进程裁决；主视图只回显启动/失败/结束（一次运行两行），过程汇总在底部**活动栏**（一行原地刷新），逐条明细看 `/subagents`（默认不砸齿轮、不刷屏）。
 - 工具集：`read` `write` `edit` `ls` `glob` `grep`、`bash`/`bash_output`/`bash_kill`、`js`、`skill`、`web_search`/`web_fetch`、`parallel`、`todo`、`delegate`，以及压缩用的 `context_check`/`context_apply`/`context_search`/`context_decompress`。`bash`/`js` 的内置引擎见上方「特点」。
 
 ## 作为库使用
